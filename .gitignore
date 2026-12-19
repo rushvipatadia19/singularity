@@ -1,0 +1,21 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime SQLite database
+arogyamarg_state.db
+arogyamarg_state.db-journal
+arogyamarg_state.db-wal
+arogyamarg_state.db-shm
+
+# Original draft HTML backups
+deepseek_html_*.html
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+.env

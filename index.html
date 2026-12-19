@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ArogyaMarg — The right hospital. The right route. Right now.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#040a12;--text:#eaf2ff;--muted:#8aa4c8;--teal:#2dd4bf;--blue:#3b82f6;
+    --red:#ef4444;--amber:#f59e0b;--border:rgba(70,140,220,.25);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{font-family:'Inter',-apple-system,Segoe UI,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+  #canvas-container{position:fixed;inset:0;z-index:1}
+  #canvas-container::after{
+    content:'';position:absolute;inset:0;pointer-events:none;z-index:2;
+    background:
+      radial-gradient(ellipse at 20% 10%,rgba(45,212,191,.10),transparent 55%),
+      radial-gradient(ellipse at 80% 90%,rgba(59,130,246,.12),transparent 55%),
+      radial-gradient(ellipse at 50% 50%,transparent 40%,rgba(4,10,18,.75) 100%);
+  }
+  #canvas-container canvas{display:block}
+  .overlay{position:relative;z-index:10;height:100vh;display:flex;flex-direction:column;justify-content:space-between;padding:28px 44px;pointer-events:none}
+  .overlay>*{pointer-events:auto}
+  .header{display:flex;justify-content:space-between;align-items:center;animation:fadeDown 1s ease both}
+  .brand{display:flex;align-items:center;gap:12px}
+  .brand-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--teal),var(--blue));display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(45,212,191,.55),0 0 60px rgba(59,130,246,.25);position:relative}
+  .brand-mark::before{content:'';position:absolute;width:14px;height:2px;background:#04121e;border-radius:2px}
+  .brand-mark::after{content:'';position:absolute;width:2px;height:14px;background:#04121e;border-radius:2px}
+  .brand-text .name{font-weight:900;letter-spacing:2.5px;font-size:15px;color:#fff}
+  .brand-text .sub{font-size:10px;color:var(--muted);letter-spacing:1px;margin-top:1px;text-transform:uppercase}
+  .top-tags{display:flex;gap:8px;align-items:center}
+  .tag{font-size:10px;font-weight:700;letter-spacing:1px;padding:6px 12px;border-radius:30px;background:rgba(7,19,34,.75);border:1px solid var(--border);color:#b8d6ff;backdrop-filter:blur(10px);text-transform:uppercase}
+  .tag .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);margin-right:6px;box-shadow:0 0 10px var(--teal);animation:pulse 1.6s infinite}
+  .tag.live{color:#d1fae5;border-color:rgba(45,212,191,.5)}
+  .hero{max-width:720px;animation:fadeUp 1.2s ease .3s both}
+  .eyebrow{font-size:11px;letter-spacing:3px;color:var(--teal);font-weight:700;text-transform:uppercase;margin-bottom:18px;display:inline-flex;align-items:center;gap:10px}
+  .eyebrow::before{content:'';width:32px;height:1px;background:var(--teal);display:inline-block}
+  h1{font-size:clamp(2.6rem,5.2vw,4.4rem);font-weight:900;line-height:1.02;letter-spacing:-.02em;margin-bottom:20px;background:linear-gradient(135deg,#fff 0%,#b8dcff 60%,#6aa8e8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 40px rgba(90,180,255,.35))}
+  h1 .accent{background:linear-gradient(135deg,var(--teal) 0%,#5eead4 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;display:inline-block}
+  .subhead{font-size:1.1rem;line-height:1.65;color:#c7d9ef;max-width:560px;margin-bottom:28px;font-weight:400}
+  .subhead strong{color:var(--teal);font-weight:700}
+  .stats{display:flex;gap:14px;margin-bottom:30px;flex-wrap:wrap}
+  .stat{background:rgba(7,19,34,.7);border:1px solid var(--border);border-radius:14px;padding:14px 20px;backdrop-filter:blur(12px);min-width:136px;position:relative;overflow:hidden}
+  .stat::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(180deg,var(--teal),transparent)}
+  .stat-val{font-size:1.7rem;font-weight:900;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums}
+  .stat-val small{font-size:.85rem;color:var(--teal);font-weight:700;margin-left:2px}
+  .stat-lbl{font-size:10px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin-top:5px;font-weight:600}
+  .cta-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .quick-views{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+  .quick-pill{font-size:11px;font-weight:700;padding:7px 13px;border-radius:30px;background:rgba(7,19,34,.78);border:1px solid var(--border);color:#b8d6ff;text-decoration:none;backdrop-filter:blur(10px);transition:all .18s}
+  .quick-pill:hover{border-color:var(--teal);color:var(--teal);transform:translateY(-1px)}
+  .cta{display:inline-flex;align-items:center;gap:10px;padding:15px 28px;border-radius:50px;font-weight:800;font-size:14px;letter-spacing:.4px;border:none;cursor:pointer;font-family:inherit;transition:all .25s cubic-bezier(.4,0,.2,1);text-decoration:none}
+  .cta-primary{background:linear-gradient(135deg,var(--teal) 0%,#10b981 100%);color:#03151f;box-shadow:0 8px 32px rgba(45,212,191,.45),0 0 0 1px rgba(255,255,255,.15) inset}
+  .cta-primary:hover{transform:translateY(-2px);box-shadow:0 14px 44px rgba(45,212,191,.65),0 0 0 1px rgba(255,255,255,.25) inset}
+  .cta-primary .arrow{transition:transform .25s}
+  .cta-primary:hover .arrow{transform:translateX(4px)}
+  .cta-secondary{background:rgba(7,19,34,.75);color:#d6e8ff;border:1px solid var(--border);backdrop-filter:blur(10px)}
+  .cta-secondary:hover{background:rgba(15,31,51,.9);border-color:rgba(45,212,191,.5);transform:translateY(-2px)}
+  .footer{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;animation:fadeUp 1.2s ease .6s both}
+  .badges{display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:10px;font-weight:700;letter-spacing:1px;padding:6px 12px;border-radius:30px;background:rgba(7,19,34,.75);border:1px solid var(--border);color:#9dc0e8;backdrop-filter:blur(10px);text-transform:uppercase}
+  .badge.sdg3{border-color:rgba(45,212,191,.4);color:#a7f3d0}
+  .badge.sdg9{border-color:rgba(59,130,246,.4);color:#bfdbfe}
+  .badge.sdg11{border-color:rgba(245,158,11,.4);color:#fde68a}
+  .credit{font-size:11px;color:var(--muted);text-align:right;line-height:1.6}
+  .credit strong{color:#d0e2f7;font-weight:600}
+  .orbit-cue{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:11;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;text-align:center;animation:float 2.4s ease-in-out infinite;pointer-events:none}
+  .orbit-cue::before{content:'';display:block;width:1px;height:22px;background:linear-gradient(to bottom,var(--teal),transparent);margin:0 auto 8px}
+  @keyframes fadeDown{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  @keyframes float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-6px)}}
+  @media(max-width:860px){
+    .overlay{padding:20px 22px}.top-tags .tag:not(.live){display:none}
+    h1{font-size:2.4rem}.subhead{font-size:.98rem}
+    .stats{gap:10px}.stat{padding:12px 16px;min-width:110px}.stat-val{font-size:1.4rem}
+    .footer{flex-direction:column;align-items:flex-start}.credit{text-align:left}
+    .orbit-cue{display:none}
+  }
+  .launch-flash{position:fixed;inset:0;z-index:9998;background:#040a12;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;opacity:0;pointer-events:none;transition:opacity .35s ease;font-family:'Inter',sans-serif}
+  .launch-flash.show{opacity:1;pointer-events:auto}
+  .launch-flash .spinner{width:44px;height:44px;border:3px solid rgba(45,212,191,.2);border-top-color:var(--teal);border-radius:50%;animation:spin .8s linear infinite}
+  .launch-flash .text{color:#c7d9ef;font-size:13px;letter-spacing:1px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="overlay">
+  <div class="header">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <div class="name">AROGYAMARG</div>
+        <div class="sub">Golden-Hour Routing · Mumbai</div>
+      </div>
+    </div>
+    <div class="top-tags">
+      <span class="tag live" id="live-feed-tag"><span class="dot"></span>Live Readiness Feed</span>
+      <span class="tag">PS-01 · Healthcare & Smart Mobility</span>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">The Golden-Hour Decision Engine</div>
+    <h1>The <span class="accent">right</span> hospital.<br />The <span class="accent">right</span> route.<br /><span class="accent">Right now.</span></h1>
+    <p class="subhead">In a Mumbai emergency, the nearest hospital is often <strong>not ready</strong>. ArogyaMarg matches each patient to the most clinically suitable reachable facility, routes the ambulance in real time, and sends an advance pre-alert so the team is prepared before arrival.</p>
+    <div class="stats">
+      <div class="stat"><div class="stat-val" id="stat-hosp">12<small>+</small></div><div class="stat-lbl">Hospitals</div></div>
+      <div class="stat"><div class="stat-val">~8<small>min</small></div><div class="stat-lbl">Saved / case</div></div>
+      <div class="stat"><div class="stat-val" id="stat-weight">0.6<small>·R</small></div><div class="stat-lbl">Readiness weight</div></div>
+      <div class="stat"><div class="stat-val" id="stat-alerts">24<small>/7</small></div><div class="stat-lbl" id="stat-alerts-lbl">Pre-alerts</div></div>
+    </div>
+    <div class="cta-row">
+      <a class="cta cta-primary" href="arogyamarg.html" id="btn-launch">⚡ Launch Live Prototype <span class="arrow">→</span></a>
+      <button class="cta cta-secondary" onclick="showHowItWorks()">📋 How it works</button>
+    </div>
+    <div class="quick-views">
+      <a class="quick-pill" href="arogyamarg.html?view=ambulance" data-launch="arogyamarg.html?view=ambulance">🚑 Ambulance Terminal</a>
+      <a class="quick-pill" href="arogyamarg.html?view=dispatch" data-launch="arogyamarg.html?view=dispatch">📡 Dispatcher Command</a>
+      <a class="quick-pill" href="arogyamarg.html?view=hospital" data-launch="arogyamarg.html?view=hospital">🏥 Hospital ER Feed</a>
+      <a class="quick-pill" href="arogyamarg.html?demo=1" data-launch="arogyamarg.html?demo=1">🎬 Auto Demo</a>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="badges">
+      <span class="badge sdg3">SDG 3 · Good Health</span>
+      <span class="badge sdg9">SDG 9 · Innovation</span>
+      <span class="badge sdg11">SDG 11 · Cities</span>
+      <span class="badge">Simulated Data</span>
+    </div>
+    <div class="credit"><strong>Singularity 2.0</strong> · Problem Statement PS-01<br />Golden-Hour Ambulance Routing & Hospital Pre-Alert</div>
+  </div>
+</div>
+
+<div class="orbit-cue">Drag to orbit 3D twin</div>
+<div class="launch-flash" id="launch-flash"><div class="spinner"></div><div class="text">LOADING PROTOTYPE…</div></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x040a12);
+scene.fog=new THREE.FogExp2(0x040a12,.018);
+
+const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,400);
+camera.position.set(14,12,20);camera.lookAt(0,1.5,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.85,.55,.15);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=.06;
+controls.autoRotate=true;controls.autoRotateSpeed=.35;
+controls.enableZoom=false;controls.enablePan=false;
+controls.minPolarAngle=Math.PI*.32;controls.maxPolarAngle=Math.PI*.52;
+controls.target.set(0,1.8,0);
+
+scene.add(new THREE.AmbientLight(0x1a2a4a,.55));
+const keyLight=new THREE.DirectionalLight(0xbfe0ff,1.4);
+keyLight.position.set(12,24,8);keyLight.castShadow=true;
+keyLight.shadow.mapSize.set(2048,2048);
+keyLight.shadow.camera.left=-22;keyLight.shadow.camera.right=22;
+keyLight.shadow.camera.top=22;keyLight.shadow.camera.bottom=-22;
+keyLight.shadow.camera.near=1;keyLight.shadow.camera.far=60;
+scene.add(keyLight);
+const rimLight=new THREE.DirectionalLight(0x2dd4bf,.6);rimLight.position.set(-14,8,-10);scene.add(rimLight);
+const cityGlow=new THREE.PointLight(0x3b82f6,.7,40);cityGlow.position.set(0,1.5,0);scene.add(cityGlow);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x071322,roughness:.85,metalness:.25}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(60,60,0x2a6f9c,0x0c1f33);
+grid.position.y=.02;grid.material.opacity=.55;grid.material.transparent=true;scene.add(grid);
+
+const roadGroup=new THREE.Group();scene.add(roadGroup);
+const roadPaths=[
+  [[-22,-6],[-10,-2],[0,2],[10,5],[22,8]],
+  [[-20,-10],[-8,-6],[4,-3],[16,0],[24,4]],
+  [[-18,12],[-6,10],[4,7],[14,4],[22,0]],
+  [[-16,-14],[-4,-10],[8,-7],[18,-4],[26,-1]],
+  [[-6,-22],[-5,-8],[-3,4],[0,16]],
+  [[10,-22],[8,-8],[6,4],[4,18]],
+];
+const roadMat=new THREE.LineBasicMaterial({color:0x2dd4bf,transparent:true,opacity:.35});
+roadPaths.forEach(points=>{
+  const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,.05,z)));
+  const geo=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));
+  roadGroup.add(new THREE.Line(geo,roadMat));
+});
+const faintRoadMat=new THREE.LineBasicMaterial({color:0x1e4d70,transparent:true,opacity:.4});
+for(let i=0;i<10;i++){
+  const x=-20+i*4.5;
+  const curve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(x,.03,-24),
+    new THREE.Vector3(x+(Math.random()-.5)*3,.03,-8),
+    new THREE.Vector3(x+(Math.random()-.5)*3,.03,8),
+    new THREE.Vector3(x+(Math.random()-.5)*3,.03,24),
+  ]);
+  roadGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)),faintRoadMat));
+}
+
+const cityGroup=new THREE.Group();scene.add(cityGroup);
+const buildingMatBase=new THREE.MeshStandardMaterial({color:0x0c1a2e,roughness:.7,metalness:.4,emissive:0x061424,emissiveIntensity:.6});
+function createBuilding(x,z,width,depth,height,accentColor){
+  const group=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),buildingMatBase);
+  body.position.y=height/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
+  const topLight=new THREE.Mesh(new THREE.BoxGeometry(width*.6,.08,depth*.6),new THREE.MeshBasicMaterial({color:accentColor}));
+  topLight.position.y=height+.05;group.add(topLight);
+  const bands=Math.floor(height/.9);
+  for(let i=0;i<bands;i++){
+    const bandY=.5+i*.9;if(bandY>height-.3)break;
+    const band=new THREE.Mesh(new THREE.BoxGeometry(width*.85,.05,depth*.85),new THREE.MeshBasicMaterial({color:accentColor,transparent:true,opacity:.25+Math.random()*.35}));
+    band.position.y=bandY;group.add(band);
+  }
+  group.position.set(x,0,z);return group;
+}
+const buildingColors=[0x2dd4bf,0x3b82f6,0x8b5cf6,0x06b6d4,0x14b8a6];
+const placed=[];
+for(let i=0;i<55;i++){
+  const angle=Math.random()*Math.PI*2;const dist=7+Math.random()*15;
+  const x=Math.cos(angle)*dist;const z=Math.sin(angle)*dist;
+  if(placed.some(p=>Math.hypot(p.x-x,p.z-z)<2.4))continue;
+  placed.push({x,z});
+  const width=.9+Math.random()*1.2,depth=.9+Math.random()*1.2,height=1.5+Math.random()*5.5;
+  const color=buildingColors[Math.floor(Math.random()*buildingColors.length)];
+  cityGroup.add(createBuilding(x,z,width,depth,height,color));
+}
+[[-14,-10,8],[15,8,9],[-18,12,7],[12,-14,8.5]].forEach(([x,z,h])=>cityGroup.add(createBuilding(x,z,1.6,1.6,h,0x2dd4bf)));
+
+const hospitalGroup=new THREE.Group();scene.add(hospitalGroup);
+const hospitals=[
+  {name:'Andheri Metro Trauma',x:-10,z:9,ready:false},
+  {name:'Bandra Lifeline',x:8,z:7,ready:true},
+  {name:'Powai Advanced Care',x:-6,z:-8,ready:true},
+  {name:'Sion Trauma & Burns',x:9,z:-6,ready:true},
+  {name:'Dadar Medical Centre',x:-12,z:3,ready:false},
+  {name:'Parel Neuro Institute',x:4,z:12,ready:true},
+];
+const hospitalPositions=[];
+hospitals.forEach(h=>{
+  const color=h.ready?0x2dd4bf:0xff4d4d;
+  const sphere=new THREE.Mesh(new THREE.SphereGeometry(.42,20,20),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.6,roughness:.3}));
+  sphere.position.set(h.x,.7,h.z);sphere.castShadow=true;hospitalGroup.add(sphere);
+  const aura=new THREE.Mesh(new THREE.SphereGeometry(.85,12,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.15,depthWrite:false}));
+  aura.position.copy(sphere.position);hospitalGroup.add(aura);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,3.5,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5}));
+  beam.position.set(h.x,2.4,h.z);hospitalGroup.add(beam);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.03,12,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7}));
+  ring.rotation.x=Math.PI/2;ring.position.set(h.x,.12,h.z);hospitalGroup.add(ring);
+  hospitalPositions.push({...h,sphere,aura,ring,beam});
+});
+
+const ambulanceGroup=new THREE.Group();scene.add(ambulanceGroup);
+const ambBody=new THREE.Mesh(new THREE.BoxGeometry(.75,.4,1),new THREE.MeshStandardMaterial({color:0xffdd44,emissive:0x442200,emissiveIntensity:.4,roughness:.4}));
+ambBody.position.y=.32;ambBody.castShadow=true;ambulanceGroup.add(ambBody);
+const ambCabin=new THREE.Mesh(new THREE.BoxGeometry(.55,.28,.42),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.3}));
+ambCabin.position.set(0,.44,.32);ambulanceGroup.add(ambCabin);
+const sirenRed=new THREE.Mesh(new THREE.BoxGeometry(.22,.1,.12),new THREE.MeshBasicMaterial({color:0xff2222}));
+sirenRed.position.set(.18,.62,0);ambulanceGroup.add(sirenRed);
+const sirenBlue=new THREE.Mesh(new THREE.BoxGeometry(.22,.1,.12),new THREE.MeshBasicMaterial({color:0x2266ff}));
+sirenBlue.position.set(-.18,.62,0);ambulanceGroup.add(sirenBlue);
+const sirenLight=new THREE.PointLight(0xff3333,2,4);sirenLight.position.set(0,.7,0);ambulanceGroup.add(sirenLight);
+
+const routePoints=[
+  new THREE.Vector3(-10,.35,9),new THREE.Vector3(-4,.35,4),new THREE.Vector3(2,.35,2),
+  new THREE.Vector3(6,.35,5),new THREE.Vector3(8,.35,7),new THREE.Vector3(6,.35,-2),
+  new THREE.Vector3(2,.35,-6),new THREE.Vector3(-6,.35,-8),new THREE.Vector3(-12,.35,-2),
+  new THREE.Vector3(-10,.35,9),
+];
+const routeCurve=new THREE.CatmullRomCurve3(routePoints);
+const routeLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(routeCurve.getPoints(200)),new THREE.LineBasicMaterial({color:0x2dd4bf,transparent:true,opacity:.55}));
+scene.add(routeLine);
+
+const pulseGroup=new THREE.Group();scene.add(pulseGroup);
+for(let i=0;i<6;i++){
+  const pulse=new THREE.Mesh(new THREE.SphereGeometry(.08,8,8),new THREE.MeshBasicMaterial({color:0x5eead4,transparent:true,opacity:.9}));
+  pulseGroup.add(pulse);
+}
+
+const particleCount=1200;
+const pGeo=new THREE.BufferGeometry();
+const pPos=new Float32Array(particleCount*3);
+const pCol=new Float32Array(particleCount*3);
+for(let i=0;i<particleCount;i++){
+  const r=5+Math.random()*20,theta=Math.random()*Math.PI*2,phi=Math.acos(2*Math.random()-1);
+  const x=Math.sin(phi)*Math.cos(theta)*r,y=Math.abs(Math.sin(phi)*Math.sin(theta)*r*.4)+.5,z=Math.cos(phi)*r;
+  pPos[i*3]=x;pPos[i*3+1]=y;pPos[i*3+2]=z;
+  const t=Math.random();
+  pCol[i*3]=.17+t*.1;pCol[i*3+1]=.83-t*.3;pCol[i*3+2]=.74+t*.25;
+}
+pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
+pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
+const particles=new THREE.Points(pGeo,new THREE.PointsMaterial({size:.08,vertexColors:true,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));
+scene.add(particles);
+
+const clock=new THREE.Clock();
+function animate(){
+  const t=clock.getElapsedTime();
+  controls.update();
+  const progress=(t*.055)%1;
+  const pos=routeCurve.getPoint(progress);
+  const tangent=routeCurve.getTangent(progress).normalize();
+  ambulanceGroup.position.copy(pos);ambulanceGroup.position.y=.35;
+  ambulanceGroup.rotation.y=Math.atan2(tangent.x,tangent.z);
+  sirenLight.intensity=1.8+Math.sin(t*22)*1.2;
+  sirenRed.material.color.setHex(Math.sin(t*22)>0?0xff2222:0x660000);
+  sirenBlue.material.color.setHex(Math.sin(t*22)<0?0x2266ff:0x002266);
+  pulseGroup.children.forEach((dot,i)=>{
+    const p=((t*.055+i/6)%1);
+    dot.position.copy(routeCurve.getPoint(p));dot.position.y=.45;
+    dot.scale.setScalar(1+Math.sin(t*3+i)*.3);
+  });
+  hospitalPositions.forEach((h,i)=>{
+    const s=1+Math.sin(t*2+i)*.12;h.ring.scale.setScalar(s);
+    h.aura.scale.setScalar(1+Math.sin(t*1.5+i)*.15);
+    h.aura.material.opacity=.12+Math.sin(t*2+i)*.06;
+  });
+  particles.rotation.y=t*.015;particles.rotation.x=Math.sin(t*.05)*.03;
+  camera.position.y=12+Math.sin(t*.35)*.15;
+  camera.rotation.z=Math.sin(t*.15)*.02;
+  composer.render();
+  requestAnimationFrame(animate);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+  bloom.resolution.set(innerWidth,innerHeight);
+});
+
+const flash=document.getElementById('launch-flash');
+function navigateToPrototype(url){
+  flash.classList.add('show');
+  setTimeout(()=>{window.location.href=url;},350);
+}
+document.getElementById('btn-launch').addEventListener('click',(e)=>{
+  e.preventDefault();
+  navigateToPrototype('arogyamarg.html');
+});
+document.querySelectorAll('[data-launch]').forEach(el=>{
+  el.addEventListener('click',(e)=>{
+    e.preventDefault();
+    navigateToPrototype(el.dataset.launch);
+  });
+});
+
+if(location.protocol!=='file:'){
+  fetch('/api/state').then(r=>r.ok?r.json():null).then(s=>{
+    if(!s)return;
+    const ready=s.hospitals.filter(h=>(h.staleMin||0)<=30).length;
+    document.getElementById('stat-hosp').innerHTML=`${ready}<small>/${s.hospitals.length}</small>`;
+    document.getElementById('stat-weight').innerHTML=`${Number(s.weights.readiness).toFixed(2)}<small>·R</small>`;
+    if(s.alertsSent>0){
+      document.getElementById('stat-alerts').innerHTML=`${s.alertsSent}<small> live</small>`;
+      document.getElementById('stat-alerts-lbl').textContent='Pre-alerts sent';
+    }
+    document.getElementById('live-feed-tag').innerHTML=`<span class="dot"></span>Server Connected · ${ready} Ready`;
+  }).catch(()=>{});
+}
+
+window.showHowItWorks=()=>{
+  const el=document.createElement('div');
+  el.innerHTML=`
+    <div style="max-width:640px;background:#0f1f33;border:1px solid rgba(45,212,191,.4);border-radius:18px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,.7)" onclick="event.stopPropagation()">
+      <div style="font-size:12px;letter-spacing:2px;color:#2dd4bf;font-weight:700;text-transform:uppercase;margin-bottom:12px">HOW IT WORKS</div>
+      <div style="font-size:22px;font-weight:800;margin-bottom:12px;line-height:1.3">Two-stage matching, in under 2 seconds</div>
+      <div style="font-size:13px;color:#c7d9ef;line-height:1.7">
+        <p style="margin-bottom:10px"><strong style="color:#2dd4bf">Stage 1 — Clinical eligibility:</strong> Every hospital is checked against the patient's mandatory resource list (ICU, ventilator, trauma team, blood bank, etc.). Any hospital missing one is rejected with a clear reason. Data older than 30 minutes is flagged <em>UNVERIFIED</em> and never counted as confirmed availability.</p>
+        <p style="margin-bottom:10px"><strong style="color:#2dd4bf">Stage 2 — Weighted ranking:</strong></p>
+        <div style="padding:10px;background:#040a12;border:1px solid #1e3a5c;border-radius:8px;font-family:monospace;text-align:center;margin:8px 0;color:#5eead4">Score = 0.6·R + 0.3·T + 0.1·D</div>
+        <p style="font-size:12px;color:#8aa4c8">R = readiness · T = travel time · D = distance. Weights are adjustable live from the dispatcher UI.</p>
+      </div>
+      <button onclick="this.parentElement.parentElement.remove()" style="margin-top:18px;padding:10px 20px;border-radius:10px;background:#2dd4bf;color:#03151f;font-weight:700;border:none;cursor:pointer;font-family:inherit">Close</button>
+    </div>`;
+  Object.assign(el.style,{position:'fixed',inset:0,zIndex:9999,background:'rgba(4,10,18,.92)',backdropFilter:'blur(12px)',display:'flex',alignItems:'center',justifyContent:'center',padding:'28px',fontFamily:'Inter, sans-serif',color:'#eaf2ff'});
+  el.onclick=()=>el.remove();
+  document.body.appendChild(el);
+};
+</script>
+</body>
+</html>
