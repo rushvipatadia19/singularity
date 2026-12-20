@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sign In | AarogyaMarg Emergency Healthcare Coordination</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --navy:#17324D;
+    --teal:#137F78;
+    --teal-hover:#0F6B65;
+    --bg:#F5F7F9;
+    --white:#FFFFFF;
+    --red:#D84B4B;
+    --muted:#687786;
+    --border:#DCE3EA;
+    --radius:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    background:var(--bg);color:var(--navy);min-height:100vh;line-height:1.55;
+    -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;
+  }
+  :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+  .sim-bar{
+    background:#FDF3E7;border-bottom:1px solid #F0D6B3;color:#7B4A0D;
+    font-size:12px;font-weight:600;text-align:center;padding:7px 16px;
+  }
+  .topbar{background:var(--white);border-bottom:1px solid var(--border)}
+  .topbar-inner{
+    max-width:1160px;margin:0 auto;padding:14px 24px;
+    display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  }
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--navy)}
+  .brand-mark{
+    width:36px;height:36px;border-radius:9px;background:var(--navy);color:#fff;
+    display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  }
+  .brand-name{font-weight:800;font-size:16px;letter-spacing:-.01em}
+  .brand-sub{font-size:11px;color:var(--muted)}
+  .nav-link{
+    font-size:13px;font-weight:600;color:var(--navy);text-decoration:none;
+    padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--white);
+    transition:border-color .15s,background .15s;
+  }
+  .nav-link:hover{background:var(--bg);border-color:#BAC6D2}
+
+  .wrap{
+    flex:1;max-width:1060px;width:100%;margin:0 auto;padding:40px 24px 60px;
+    display:grid;grid-template-columns:1fr 1.05fr;gap:40px;align-items:start;
+  }
+  .kicker{
+    font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--teal);margin-bottom:12px;
+  }
+  h1{font-size:clamp(1.75rem,3vw,2.35rem);font-weight:800;letter-spacing:-.02em;line-height:1.18;margin-bottom:14px}
+  .lead{font-size:15px;color:var(--muted);margin-bottom:24px}
+
+  .info-box{
+    background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:18px;
+    margin-bottom:14px;
+  }
+  .info-box h2{font-size:14px;font-weight:700;margin-bottom:6px;color:var(--navy)}
+  .info-box p{font-size:13px;color:var(--muted)}
+
+  .login-card{
+    background:var(--white);border:1px solid var(--border);border-radius:14px;padding:28px;
+    box-shadow:0 8px 28px rgba(23,50,77,.06);
+  }
+  .login-card h2{font-size:20px;font-weight:800;margin-bottom:4px}
+  .login-card .sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+
+  .role-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+  .role-btn{
+    text-align:left;padding:12px;border-radius:10px;
+    background:var(--bg);border:1.5px solid var(--border);
+    cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s;
+    display:flex;flex-direction:column;gap:4px;
+  }
+  .role-btn:hover{border-color:var(--teal);background:#F2F9F8}
+  .role-btn.active{border-color:var(--teal);background:#EAF5F4}
+  .role-title{font-size:13px;font-weight:700;color:var(--navy)}
+  .role-desc{font-size:11px;color:var(--muted);line-height:1.4}
+
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;font-weight:600;color:var(--navy);margin-bottom:5px}
+  .field input,.field select{
+    width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);
+    background:var(--bg);color:var(--navy);font-size:13px;font-family:inherit;
+  }
+  .btn-submit{
+    width:100%;padding:13px 18px;border-radius:9px;border:none;
+    background:var(--navy);color:#fff;font-family:inherit;font-size:14px;font-weight:700;
+    cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    transition:background .15s;
+  }
+  .btn-submit:hover{background:#21466B}
+  .btn-demo{
+    width:100%;margin-top:10px;padding:11px 16px;border-radius:9px;
+    border:1px solid #B8DFDC;background:#EAF5F4;color:var(--teal);
+    font-family:inherit;font-size:13px;font-weight:700;text-decoration:none;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    transition:background .15s;
+  }
+  .btn-demo:hover{background:#D9EEEC}
+  .note{
+    margin-top:14px;padding:11px 13px;border-radius:8px;background:var(--bg);
+    border:1px solid var(--border);font-size:12px;color:var(--muted);
+  }
+  footer{
+    max-width:1160px;width:100%;margin:0 auto;padding:18px 24px 28px;
+    border-top:1px solid var(--border);display:flex;justify-content:space-between;
+    font-size:12px;color:var(--muted);flex-wrap:wrap;gap:10px;
+  }
+  @media(max-width:860px){.wrap{grid-template-columns:1fr;padding:24px 16px}}
+  @media(max-width:520px){.role-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="sim-bar">
+  SIMULATED PROTOTYPE ENVIRONMENT — Role-based demo access only. Not connected to 108 or live hospital systems.
+</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 5v14M5 12h14"/><path d="M4 19c4-4 12-4 16 0" opacity="0.55"/>
+        </svg>
+      </span>
+      <span>
+        <span class="brand-name" style="display:block">AarogyaMarg</span>
+        <span class="brand-sub">Smart Emergency Healthcare Coordination</span>
+      </span>
+    </a>
+    <div style="display:flex;gap:10px;align-items:center">
+      <a class="nav-link" href="/">Back to Home</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <div class="kicker">Role-Based Platform Access</div>
+    <h1>Sign in to the AarogyaMarg operational workspace</h1>
+    <p class="lead">
+      Operational views are scoped by role so ambulance crews, hospital teams, dispatchers, and system administrators see the tools relevant to their responsibilities.
+    </p>
+    <div class="info-box">
+      <h2>Simulated Demo Credentials</h2>
+      <p>No personal credentials or passwords are required. Choose any operational role on the right to enter the prototype with pre-filled demo access.</p>
+    </div>
+    <div class="info-box">
+      <h2>Decision Support Notice</h2>
+      <p>Hospital recommendations, route estimates, and pre-alerts are decision-support tools using simulated Mumbai data for prototype review.</p>
+    </div>
+  </section>
+
+  <section class="login-card" aria-label="Role login form">
+    <h2>Select Your Role</h2>
+    <p class="sub">Choose a role account to launch the operational platform.</p>
+
+    <div class="role-grid" role="radiogroup" aria-label="Application roles">
+      <button type="button" class="role-btn active" data-role="dispatcher" aria-checked="true">
+        <span class="role-title">Emergency Dispatcher</span>
+        <span class="role-desc">Central dashboard, hospital matching &amp; route oversight</span>
+      </button>
+      <button type="button" class="role-btn" data-role="ambulance" aria-checked="false">
+        <span class="role-title">Ambulance Crew</span>
+        <span class="role-desc">Emergency intake, hospital matching &amp; route view</span>
+      </button>
+      <button type="button" class="role-btn" data-role="hospital" aria-checked="false">
+        <span class="role-title">Hospital Administrator</span>
+        <span class="role-desc">Manage ICU/ER readiness &amp; confirm or divert pre-alerts</span>
+      </button>
+      <button type="button" class="role-btn" data-role="sysadmin" aria-checked="false">
+        <span class="role-title">System Administrator</span>
+        <span class="role-desc">Hospital network directory, scoring weights &amp; audit logs</span>
+      </button>
+    </div>
+
+    <form id="login-form">
+      <div class="field">
+        <label for="login-email">Demo Account</label>
+        <input id="login-email" type="email" value="dispatcher.mumbai@aarogyamarg.demo" readonly />
+      </div>
+      <div class="field" id="hosp-assign-wrap" style="display:none">
+        <label for="login-hospital">Assigned Hospital (SIMULATED)</label>
+        <select id="login-hospital">
+          <option value="2">Bandra Lifeline Medical Centre (SIMULATED)</option>
+          <option value="1">Andheri Metro Trauma Hospital (SIMULATED)</option>
+          <option value="8">Sion Trauma &amp; Emergency Unit (SIMULATED)</option>
+          <option value="10">Powai Advanced Care Hospital (SIMULATED)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="login-pass">Demo Access Pin</label>
+        <input id="login-pass" type="password" value="demo-2026" readonly />
+      </div>
+
+      <button type="submit" class="btn-submit" id="btn-signin">
+        Sign in as Emergency Dispatcher
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+
+    <a href="/arogyamarg.html?role=dispatcher&amp;demo=1" class="btn-demo">
+      Launch Guided Prototype Walkthrough
+    </a>
+
+    <div class="note">
+      Multi-tab testing: Open another browser tab as <strong>Hospital Administrator</strong> while dispatching from <strong>Ambulance Crew</strong> to watch pre-alerts sync live.
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span><strong>AarogyaMarg</strong> · Smart Emergency Healthcare Coordination</span>
+  <span>All operational data is simulated for demonstration.</span>
+</footer>
+
+<script>
+const ROLES={
+  dispatcher:{label:'Emergency Dispatcher',email:'dispatcher.mumbai@aarogyamarg.demo',name:'Meera Deshmukh',view:'dashboard'},
+  ambulance:{label:'Ambulance Crew',email:'crew.amb01@aarogyamarg.demo',name:'Ramesh Sawant',view:'emergency'},
+  hospital:{label:'Hospital Administrator',email:'admin.bandra@aarogyamarg.demo',name:'Dr. Kavita Kulkarni',view:'hospital'},
+  sysadmin:{label:'System Administrator',email:'sysadmin@aarogyamarg.demo',name:'Platform Ops Admin',view:'admin'}
+};
+
+let selectedRole='dispatcher';
+const roleBtns=document.querySelectorAll('.role-btn');
+const emailInput=document.getElementById('login-email');
+const btnSignin=document.getElementById('btn-signin');
+const hospWrap=document.getElementById('hosp-assign-wrap');
+
+function selectRole(role){
+  selectedRole=role;
+  const info=ROLES[role];
+  roleBtns.forEach(b=>{
+    const active=b.dataset.role===role;
+    b.classList.toggle('active',active);
+    b.setAttribute('aria-checked',active?'true':'false');
+  });
+  emailInput.value=info.email;
+  hospWrap.style.display=(role==='hospital')?'block':'none';
+  btnSignin.childNodes[0].textContent=`Sign in as ${info.label} `;
+}
+roleBtns.forEach(b=>b.addEventListener('click',()=>selectRole(b.dataset.role)));
+
+const params=new URLSearchParams(location.search);
+const nextView=params.get('next');
+if(params.get('role')&&ROLES[params.get('role')])selectRole(params.get('role'));
+
+document.getElementById('login-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const info=ROLES[selectedRole];
+  const hospId=Number(document.getElementById('login-hospital').value)||2;
+  const pass=document.getElementById('login-pass').value||'demo-2026';
+  btnSignin.disabled=true;
+  try{
+    const res=await fetch('/api/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({role:selectedRole,hospitalId:hospId,pass})
+    });
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error||'Sign in failed');
+    const u=data.user||{role:selectedRole,label:info.label,name:info.name,hospitalId:selectedRole==='hospital'?hospId:null};
+    try{sessionStorage.setItem('aarogyamarg_role',JSON.stringify({role:u.role,label:u.label,userName:u.name,hospitalId:u.hospitalId}));}catch(_){}
+    const targetView=(nextView&&['dashboard','emergency','hospital','admin'].includes(nextView))
+      ? (nextView==='admin'&&u.role!=='sysadmin'&&u.role!=='dispatcher'?info.view:nextView)
+      : info.view;
+    const extra=u.role==='hospital'&&u.hospitalId?`&hosp=${u.hospitalId}`:'';
+    window.location.href=`/arogyamarg.html?view=${targetView}${extra}`;
+  }catch(err){
+    alert(err.message||'Unable to reach AarogyaMarg server.');
+  }finally{
+    btnSignin.disabled=false;
+  }
+});
+</script>
+</body>
+</html>

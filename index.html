@@ -3,414 +3,1772 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ArogyaMarg — The right hospital. The right route. Right now.</title>
+<title>AarogyaMarg — The right hospital. The right route. At the right time.</title>
+<meta name="description" content="AarogyaMarg helps emergency teams find a hospital that can treat the patient, plan the journey and notify the receiving team before arrival." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
 <style>
   :root{
-    --bg:#040a12;--text:#eaf2ff;--muted:#8aa4c8;--teal:#2dd4bf;--blue:#3b82f6;
-    --red:#ef4444;--amber:#f59e0b;--border:rgba(70,140,220,.25);
+    --bg:#FAF9F6;
+    --bg-alt:#F2F4F3;
+    --navy:#17324D;
+    --navy-deep:#10253A;
+    --teal:#0F6B64;
+    --teal-dark:#0D5B54;
+    --teal-soft:#EAF4F3;
+    --text:#142536;
+    --muted:#5A6B7C;
+    --border:#DCE3E8;
+    --white:#FFFFFF;
+    --red:#D84B4B;
+    --red-soft:#FDF2F2;
+    --amber:#B9741D;
+    --amber-soft:#FDF6EB;
+    --font-display:'Playfair Display',Georgia,serif;
+    --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --max-w:1672px;
+    --px:clamp(20px,5.5vw,92px);
+    --radius:10px;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;overflow:hidden}
-  body{font-family:'Inter',-apple-system,Segoe UI,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
-  #canvas-container{position:fixed;inset:0;z-index:1}
-  #canvas-container::after{
-    content:'';position:absolute;inset:0;pointer-events:none;z-index:2;
-    background:
-      radial-gradient(ellipse at 20% 10%,rgba(45,212,191,.10),transparent 55%),
-      radial-gradient(ellipse at 80% 90%,rgba(59,130,246,.12),transparent 55%),
-      radial-gradient(ellipse at 50% 50%,transparent 40%,rgba(4,10,18,.75) 100%);
+  html{scroll-behavior:smooth}
+  body{
+    font-family:var(--font-sans);
+    background:var(--bg);
+    color:var(--text);
+    font-size:clamp(16px,1.05vw,17.5px);
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
   }
-  #canvas-container canvas{display:block}
-  .overlay{position:relative;z-index:10;height:100vh;display:flex;flex-direction:column;justify-content:space-between;padding:28px 44px;pointer-events:none}
-  .overlay>*{pointer-events:auto}
-  .header{display:flex;justify-content:space-between;align-items:center;animation:fadeDown 1s ease both}
-  .brand{display:flex;align-items:center;gap:12px}
-  .brand-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--teal),var(--blue));display:flex;align-items:center;justify-content:center;box-shadow:0 0 28px rgba(45,212,191,.55),0 0 60px rgba(59,130,246,.25);position:relative}
-  .brand-mark::before{content:'';position:absolute;width:14px;height:2px;background:#04121e;border-radius:2px}
-  .brand-mark::after{content:'';position:absolute;width:2px;height:14px;background:#04121e;border-radius:2px}
-  .brand-text .name{font-weight:900;letter-spacing:2.5px;font-size:15px;color:#fff}
-  .brand-text .sub{font-size:10px;color:var(--muted);letter-spacing:1px;margin-top:1px;text-transform:uppercase}
-  .top-tags{display:flex;gap:8px;align-items:center}
-  .tag{font-size:10px;font-weight:700;letter-spacing:1px;padding:6px 12px;border-radius:30px;background:rgba(7,19,34,.75);border:1px solid var(--border);color:#b8d6ff;backdrop-filter:blur(10px);text-transform:uppercase}
-  .tag .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--teal);margin-right:6px;box-shadow:0 0 10px var(--teal);animation:pulse 1.6s infinite}
-  .tag.live{color:#d1fae5;border-color:rgba(45,212,191,.5)}
-  .hero{max-width:720px;animation:fadeUp 1.2s ease .3s both}
-  .eyebrow{font-size:11px;letter-spacing:3px;color:var(--teal);font-weight:700;text-transform:uppercase;margin-bottom:18px;display:inline-flex;align-items:center;gap:10px}
-  .eyebrow::before{content:'';width:32px;height:1px;background:var(--teal);display:inline-block}
-  h1{font-size:clamp(2.6rem,5.2vw,4.4rem);font-weight:900;line-height:1.02;letter-spacing:-.02em;margin-bottom:20px;background:linear-gradient(135deg,#fff 0%,#b8dcff 60%,#6aa8e8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 40px rgba(90,180,255,.35))}
-  h1 .accent{background:linear-gradient(135deg,var(--teal) 0%,#5eead4 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;display:inline-block}
-  .subhead{font-size:1.1rem;line-height:1.65;color:#c7d9ef;max-width:560px;margin-bottom:28px;font-weight:400}
-  .subhead strong{color:var(--teal);font-weight:700}
-  .stats{display:flex;gap:14px;margin-bottom:30px;flex-wrap:wrap}
-  .stat{background:rgba(7,19,34,.7);border:1px solid var(--border);border-radius:14px;padding:14px 20px;backdrop-filter:blur(12px);min-width:136px;position:relative;overflow:hidden}
-  .stat::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(180deg,var(--teal),transparent)}
-  .stat-val{font-size:1.7rem;font-weight:900;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums}
-  .stat-val small{font-size:.85rem;color:var(--teal);font-weight:700;margin-left:2px}
-  .stat-lbl{font-size:10px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase;margin-top:5px;font-weight:600}
-  .cta-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-  .quick-views{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
-  .quick-pill{font-size:11px;font-weight:700;padding:7px 13px;border-radius:30px;background:rgba(7,19,34,.78);border:1px solid var(--border);color:#b8d6ff;text-decoration:none;backdrop-filter:blur(10px);transition:all .18s}
-  .quick-pill:hover{border-color:var(--teal);color:var(--teal);transform:translateY(-1px)}
-  .cta{display:inline-flex;align-items:center;gap:10px;padding:15px 28px;border-radius:50px;font-weight:800;font-size:14px;letter-spacing:.4px;border:none;cursor:pointer;font-family:inherit;transition:all .25s cubic-bezier(.4,0,.2,1);text-decoration:none}
-  .cta-primary{background:linear-gradient(135deg,var(--teal) 0%,#10b981 100%);color:#03151f;box-shadow:0 8px 32px rgba(45,212,191,.45),0 0 0 1px rgba(255,255,255,.15) inset}
-  .cta-primary:hover{transform:translateY(-2px);box-shadow:0 14px 44px rgba(45,212,191,.65),0 0 0 1px rgba(255,255,255,.25) inset}
-  .cta-primary .arrow{transition:transform .25s}
-  .cta-primary:hover .arrow{transform:translateX(4px)}
-  .cta-secondary{background:rgba(7,19,34,.75);color:#d6e8ff;border:1px solid var(--border);backdrop-filter:blur(10px)}
-  .cta-secondary:hover{background:rgba(15,31,51,.9);border-color:rgba(45,212,191,.5);transform:translateY(-2px)}
-  .footer{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;animation:fadeUp 1.2s ease .6s both}
-  .badges{display:flex;gap:8px;flex-wrap:wrap}
-  .badge{font-size:10px;font-weight:700;letter-spacing:1px;padding:6px 12px;border-radius:30px;background:rgba(7,19,34,.75);border:1px solid var(--border);color:#9dc0e8;backdrop-filter:blur(10px);text-transform:uppercase}
-  .badge.sdg3{border-color:rgba(45,212,191,.4);color:#a7f3d0}
-  .badge.sdg9{border-color:rgba(59,130,246,.4);color:#bfdbfe}
-  .badge.sdg11{border-color:rgba(245,158,11,.4);color:#fde68a}
-  .credit{font-size:11px;color:var(--muted);text-align:right;line-height:1.6}
-  .credit strong{color:#d0e2f7;font-weight:600}
-  .orbit-cue{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:11;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;text-align:center;animation:float 2.4s ease-in-out infinite;pointer-events:none}
-  .orbit-cue::before{content:'';display:block;width:1px;height:22px;background:linear-gradient(to bottom,var(--teal),transparent);margin:0 auto 8px}
-  @keyframes fadeDown{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
-  @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
-  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
-  @keyframes float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-6px)}}
-  @media(max-width:860px){
-    .overlay{padding:20px 22px}.top-tags .tag:not(.live){display:none}
-    h1{font-size:2.4rem}.subhead{font-size:.98rem}
-    .stats{gap:10px}.stat{padding:12px 16px;min-width:110px}.stat-val{font-size:1.4rem}
-    .footer{flex-direction:column;align-items:flex-start}.credit{text-align:left}
-    .orbit-cue{display:none}
+  a{color:inherit}
+  button{font-family:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+
+  .skip-link{
+    position:absolute;left:-9999px;top:8px;z-index:2000;
+    background:var(--navy);color:#fff;padding:9px 15px;border-radius:8px;font-size:13px;font-weight:600;
   }
-  .launch-flash{position:fixed;inset:0;z-index:9998;background:#040a12;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;opacity:0;pointer-events:none;transition:opacity .35s ease;font-family:'Inter',sans-serif}
-  .launch-flash.show{opacity:1;pointer-events:auto}
-  .launch-flash .spinner{width:44px;height:44px;border:3px solid rgba(45,212,191,.2);border-top-color:var(--teal);border-radius:50%;animation:spin .8s linear infinite}
-  .launch-flash .text{color:#c7d9ef;font-size:13px;letter-spacing:1px}
-  @keyframes spin{to{transform:rotate(360deg)}}
+  .skip-link:focus{left:16px}
+
+  .container{max-width:var(--max-w);margin:0 auto;padding-left:var(--px);padding-right:var(--px)}
+  .section{padding-top:clamp(72px,8vw,124px);padding-bottom:clamp(72px,8vw,124px)}
+  .section-alt{background:var(--bg-alt);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .section-white{background:var(--white);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .divider{height:1px;background:var(--border);width:100%}
+
+  .display{
+    font-family:var(--font-display);
+    font-weight:700;
+    letter-spacing:-0.02em;
+    line-height:1.08;
+    color:var(--navy);
+  }
+  h2.display{font-size:clamp(2rem,3.3vw,3.15rem);margin-bottom:18px}
+  h3.sub-display{font-size:clamp(1.25rem,1.8vw,1.6rem);font-weight:600;color:var(--navy);line-height:1.3}
+  .lead{font-size:clamp(16px,1.2vw,18px);color:var(--muted);max-width:58ch}
+  .kicker{
+    font-size:12px;font-weight:600;letter-spacing:0.06em;
+    text-transform:uppercase;color:var(--teal);margin-bottom:14px;display:block;
+  }
+
+  /* 1. NAVIGATION */
+  .nav-header{
+    position:sticky;top:0;z-index:100;
+    background:rgba(250,249,246,0.92);
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--border);
+    transition:background .25s ease,box-shadow .25s ease;
+  }
+  .nav-inner{
+    max-width:var(--max-w);margin:0 auto;padding:0 var(--px);height:97px;
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    transition:height .25s ease;
+  }
+  .nav-header.scrolled .nav-inner{height:74px}
+  .nav-header.scrolled{background:rgba(250,249,246,0.97)}
+
+  .brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;flex-shrink:0}
+  .brand-word{font-size:21px;font-weight:700;letter-spacing:-0.02em;color:var(--navy)}
+
+  .nav-right{display:flex;align-items:center;gap:34px}
+  .nav-links{display:flex;align-items:center;gap:32px;list-style:none}
+  .nav-links a,.nav-drop-btn{
+    font-size:15px;font-weight:500;color:var(--text);text-decoration:none;
+    position:relative;padding:6px 0;transition:color .2s ease;
+    background:none;border:none;display:inline-flex;align-items:center;gap:6px;
+  }
+  .nav-links a:hover,.nav-links a.active,.nav-drop-btn:hover{color:var(--teal)}
+
+  .nav-dropdown{position:relative}
+  .dropdown-menu{
+    position:absolute;top:calc(100% + 10px);right:0;min-width:230px;
+    background:var(--white);border:1px solid var(--border);border-radius:10px;
+    box-shadow:0 12px 32px rgba(23,50,77,0.1);padding:8px;
+    display:none;flex-direction:column;gap:2px;z-index:150;
+  }
+  .dropdown-menu.open{display:flex}
+  .dropdown-menu a{
+    padding:9px 12px;border-radius:7px;font-size:14px;font-weight:500;color:var(--navy);text-decoration:none;
+  }
+  .dropdown-menu a:hover{background:var(--bg);color:var(--teal)}
+
+  .btn-signin{
+    padding:10px 22px;border-radius:8px;border:1.5px solid #C6D0D8;
+    background:var(--white);color:var(--navy);font-size:15px;font-weight:600;
+    text-decoration:none;transition:border-color .2s,background .2s,transform .15s;
+  }
+  .btn-signin:hover{border-color:var(--navy);background:var(--bg-alt)}
+
+  .mobile-btn{
+    display:none;background:var(--white);border:1px solid var(--border);
+    border-radius:8px;padding:8px;color:var(--navy);
+  }
+  .mobile-drawer{
+    display:none;position:fixed;inset:0;z-index:200;background:rgba(20,37,54,0.35);
+  }
+  .mobile-drawer.open{display:block}
+  .mobile-panel{
+    position:absolute;top:0;right:0;bottom:0;width:min(320px,86vw);
+    background:var(--bg);border-left:1px solid var(--border);
+    padding:24px;display:flex;flex-direction:column;gap:16px;
+  }
+  .mobile-panel a{
+    text-decoration:none;font-size:16px;font-weight:500;color:var(--navy);
+    padding:8px 0;border-bottom:1px solid var(--border);
+  }
+  .mobile-panel a.btn-primary{color:var(--white);padding:13px 18px;border-bottom:none}
+
+  /* 2. HERO (1672x941 calibrated) */
+  .hero{
+    padding-top:clamp(24px,3vw,42px);
+    padding-bottom:clamp(24px,3vw,38px);
+    position:relative;overflow:hidden;
+  }
+  .hero-grid{
+    display:grid;
+    grid-template-columns:40fr 60fr;
+    gap:clamp(20px,3vw,44px);
+    align-items:center;
+  }
+  .hero-grid > *{min-width:0}
+  .hero-title{
+    font-size:clamp(2.05rem,3.85vw,64px);
+    line-height:1.07;
+    margin-bottom:22px;
+    overflow-wrap:break-word;
+  }
+  .hero-title .line{display:block;overflow:hidden}
+  .hero-title .line-inner{display:block}
+  .hero-title .teal-line{color:var(--teal)}
+
+  .hero-sub{
+    font-size:clamp(15.5px,1.12vw,18.5px);
+    color:var(--muted);max-width:min(41ch,100%);margin-bottom:30px;line-height:1.58;
+  }
+  .hero-actions{display:flex;align-items:center}
+  .btn-primary{
+    display:inline-flex;align-items:center;gap:10px;
+    padding:15px 30px;border-radius:10px;
+    background:var(--teal-dark);color:var(--white);
+    font-size:16px;font-weight:600;text-decoration:none;border:none;
+    transition:background .2s ease,transform .15s ease;
+  }
+  .btn-primary:hover{background:var(--teal)}
+  .btn-primary:active{transform:translateY(1px)}
+  .btn-primary .arrow{display:inline-block;transition:transform .2s ease}
+  .btn-primary:hover .arrow{transform:translateX(4px)}
+
+  /* Seamless 3D Stage */
+  .hero-stage{
+    position:relative;
+    width:100%;
+    aspect-ratio:16 / 9.8;
+    min-height:360px;
+    max-height:585px;
+  }
+  .hero-canvas-wrap{
+    position:absolute;inset:-4% -3%;
+    -webkit-mask-image:radial-gradient(ellipse 84% 84% at 54% 50%, #000 54%, transparent 94%);
+    mask-image:radial-gradient(ellipse 84% 84% at 54% 50%, #000 54%, transparent 94%);
+  }
+  .hero-canvas-wrap canvas{width:100%!important;height:100%!important;display:block}
+  .hero-fallback{
+    width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  }
+
+  .ready-pill{
+    position:absolute;z-index:8;
+    background:var(--white);border:1px solid var(--border);
+    border-radius:9px;padding:7px 13px;
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;font-weight:600;color:var(--navy);
+    box-shadow:0 8px 22px rgba(23,50,77,0.08);
+    pointer-events:none;
+    opacity:0;transform:translate(-50%,-100%) translateY(6px);
+    transition:opacity .35s ease,transform .35s ease;
+    white-space:nowrap;
+  }
+  .ready-pill.visible{opacity:1;transform:translate(-50%,-100%) translateY(0)}
+  .ready-check{
+    width:18px;height:18px;border-radius:50%;background:var(--teal);color:#fff;
+    display:inline-flex;align-items:center;justify-content:center;font-size:11px;
+  }
+
+  .sim-caption{
+    position:absolute;right:12px;bottom:8px;z-index:8;
+    display:inline-flex;align-items:center;gap:8px;
+    background:rgba(255,255,255,0.9);border:1px solid var(--border);
+    border-radius:7px;padding:5px 11px;font-size:12px;color:var(--muted);
+  }
+  .motion-toggle{
+    background:none;border:none;color:var(--navy);font-size:11.5px;font-weight:600;
+    padding:2px 6px;border-left:1px solid var(--border);margin-left:2px;
+  }
+
+  /* 3. CAPABILITIES STRIP (Unboxed inside 5.5% container) */
+  .cap-strip{background:var(--bg)}
+  .cap-strip-inner{border-top:1px solid var(--border);padding:34px 0 40px}
+  .cap-grid{
+    display:grid;grid-template-columns:repeat(3,1fr);
+  }
+  .cap-item{
+    padding:6px 36px;display:flex;align-items:flex-start;gap:16px;
+    border-right:1px solid var(--border);
+  }
+  .cap-item:first-child{padding-left:0}
+  .cap-item:last-child{border-right:none;padding-right:0}
+  .cap-icon{color:var(--teal);flex-shrink:0;margin-top:3px}
+  .cap-item h3{font-size:17px;font-weight:700;color:var(--navy);margin-bottom:4px}
+  .cap-item p{font-size:14.5px;color:var(--muted);line-height:1.5;max-width:31ch}
+
+  /* 4. PROBLEM SECTION */
+  .problem-grid{display:grid;grid-template-columns:1fr 1.15fr;gap:clamp(32px,5vw,76px);align-items:center}
+  .path-compare{display:flex;flex-direction:column;gap:24px}
+  .path-block{
+    background:var(--white);border:1px solid var(--border);border-radius:var(--radius);
+    padding:24px 26px;
+  }
+  .path-label{
+    font-size:12px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;
+    margin-bottom:14px;display:block;
+  }
+  .path-label.trad{color:var(--red)}
+  .path-label.am{color:var(--teal)}
+  .flow-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .flow-node{
+    font-size:13.5px;font-weight:500;padding:7px 12px;border-radius:7px;
+    background:var(--bg);border:1px solid var(--border);color:var(--navy);
+  }
+  .flow-node.warn{background:var(--red-soft);border-color:#F1C5C5;color:#8D2626}
+  .flow-node.good{background:var(--teal-soft);border-color:#BBDAD7;color:var(--teal-dark)}
+  .flow-arrow{color:var(--muted);font-size:14px}
+
+  /* 5. SCROLL-DRIVEN EMERGENCY JOURNEY */
+  .journey-layout{
+    display:grid;grid-template-columns:1.05fr 0.95fr;gap:clamp(28px,5vw,72px);
+    align-items:start;margin-top:44px;
+  }
+  .journey-visual-pin{
+    position:sticky;top:104px;
+    background:var(--white);border:1px solid var(--border);border-radius:12px;
+    padding:24px;
+  }
+  .journey-steps{display:flex;flex-direction:column;gap:20px}
+  .j-step{
+    padding:28px 26px;border-radius:var(--radius);border:1px solid var(--border);
+    background:var(--white);opacity:0.45;transition:opacity .3s ease,border-color .3s ease;
+    min-height:175px;display:flex;flex-direction:column;justify-content:center;
+  }
+  .j-step.active{opacity:1;border-color:var(--teal)}
+  .j-num{font-size:12px;font-weight:600;color:var(--teal);letter-spacing:0.06em;margin-bottom:8px}
+  .j-step h3{font-size:21px;font-weight:600;color:var(--navy);margin-bottom:8px}
+  .j-step p{font-size:15px;color:var(--muted)}
+
+  /* 6. INTERACTIVE HOSPITAL MATCHING ENGINE */
+  .match-grid{display:grid;grid-template-columns:0.85fr 1.15fr;gap:32px;align-items:start;margin-top:36px}
+  .scenario-list{display:flex;flex-direction:column;gap:10px;margin-bottom:22px}
+  .scenario-btn{
+    text-align:left;padding:15px 18px;border-radius:9px;
+    background:var(--white);border:1px solid var(--border);
+    transition:border-color .2s,background .2s;
+  }
+  .scenario-btn:hover{border-color:#AEBCC9}
+  .scenario-btn.active{border-color:var(--teal);background:var(--teal-soft)}
+  .scenario-btn strong{display:block;font-size:15px;color:var(--navy);margin-bottom:2px}
+  .scenario-btn span{font-size:13px;color:var(--muted)}
+
+  .req-box{
+    background:var(--white);border:1px solid var(--border);border-radius:9px;padding:18px;
+  }
+  .req-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .req-chip{
+    font-size:12.5px;font-weight:500;padding:4px 10px;border-radius:6px;
+    background:var(--bg);border:1px solid var(--border);color:var(--navy);
+  }
+
+  .match-panel{
+    background:var(--white);border:1px solid var(--border);border-radius:12px;padding:24px;
+  }
+  .weight-bar-wrap{margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+  .weight-bar{
+    height:10px;border-radius:6px;overflow:hidden;display:flex;background:var(--bg-alt);margin:10px 0 8px;
+  }
+  .wb-seg{height:100%;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+  .weight-legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+  .dot-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+
+  .hosp-compare{display:flex;flex-direction:column;gap:12px}
+  .hc-row{
+    border:1px solid var(--border);border-radius:9px;padding:15px 17px;background:var(--bg);
+    transition:border-color .2s;
+  }
+  .hc-row.elig{background:var(--white);border-left:3px solid var(--teal)}
+  .hc-row.excl{opacity:0.86;border-left:3px solid var(--red)}
+  .hc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .hc-name{font-size:15px;font-weight:600;color:var(--navy)}
+  .hc-meta{font-size:12.5px;color:var(--muted);margin-top:3px}
+  .hc-score{font-size:17px;font-weight:700;color:var(--teal);font-variant-numeric:tabular-nums}
+  .hc-reason{font-size:12.5px;color:var(--red);margin-top:6px;font-weight:500}
+
+  .btn-reset{
+    background:var(--white);border:1px solid var(--border);border-radius:7px;
+    padding:7px 13px;font-size:12.5px;font-weight:600;color:var(--navy);
+  }
+  .btn-reset:hover{background:var(--bg-alt)}
+
+  /* 7. MUMBAI SIMULATION */
+  .seg-control{
+    display:inline-flex;background:var(--bg-alt);border:1px solid var(--border);
+    border-radius:9px;padding:4px;gap:4px;flex-wrap:wrap;
+  }
+  .seg-btn{
+    padding:8px 16px;border-radius:7px;border:none;background:transparent;
+    font-size:13.5px;font-weight:600;color:var(--muted);transition:background .18s,color .18s;
+  }
+  .seg-btn.active{background:var(--white);color:var(--navy);box-shadow:0 1px 4px rgba(23,50,77,0.08)}
+  .mumbai-sim-box{
+    margin-top:28px;display:grid;grid-template-columns:1.25fr 0.75fr;gap:28px;align-items:stretch;
+  }
+  .mumbai-map-panel{
+    background:var(--white);border:1px solid var(--border);border-radius:12px;padding:18px;
+  }
+  .mumbai-info-panel{
+    background:var(--white);border:1px solid var(--border);border-radius:12px;padding:24px;
+    display:flex;flex-direction:column;justify-content:space-between;gap:16px;
+  }
+  .sim-stat-big{font-family:var(--font-display);font-size:40px;color:var(--navy);line-height:1.1}
+
+  /* 8. PRE-ALERT SECTION */
+  .prealert-grid{display:grid;grid-template-columns:0.95fr 1.05fr;gap:40px;align-items:center}
+  .prealert-card{
+    background:var(--white);border:1px solid var(--border);border-radius:12px;padding:24px;
+    box-shadow:0 10px 30px rgba(23,50,77,0.05);
+  }
+  .pa-row{
+    display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);
+    font-size:14px;gap:12px;
+  }
+  .pa-row:last-of-type{border-bottom:none}
+  .pa-k{color:var(--muted)}
+  .pa-v{font-weight:600;color:var(--navy);text-align:right}
+  .pa-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+  .btn-confirm{
+    flex:1;padding:11px 16px;border-radius:8px;border:none;background:var(--teal-dark);color:#fff;font-size:13.5px;font-weight:600;
+  }
+  .btn-confirm:hover{background:var(--teal)}
+  .btn-divert{
+    flex:1;padding:11px 16px;border-radius:8px;border:1px solid #EDC4C4;background:var(--red-soft);color:#9B2C2C;font-size:13.5px;font-weight:600;
+  }
+  .btn-divert:hover{background:#FADEDE}
+
+  /* 9. ROLE-BASED PLATFORM PREVIEW */
+  .role-tabs{
+    display:flex;gap:24px;border-bottom:1px solid var(--border);margin-bottom:28px;overflow-x:auto;overflow-y:hidden;
+  }
+  .role-tab{
+    background:none;border:none;padding:12px 2px;font-size:15px;font-weight:600;color:var(--muted);
+    position:relative;white-space:nowrap;transition:color .18s;
+  }
+  .role-tab.active{color:var(--navy)}
+  .role-tab.active::after{
+    content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--teal);
+  }
+  .role-stage{
+    display:grid;grid-template-columns:0.85fr 1.15fr;gap:36px;align-items:center;
+    transition:opacity .22s ease;
+  }
+  .role-frame{
+    background:var(--white);border:1px solid var(--border);border-radius:12px;overflow:hidden;
+    box-shadow:0 10px 30px rgba(23,50,77,0.06);
+  }
+  .role-frame-top{
+    background:var(--bg-alt);border-bottom:1px solid var(--border);padding:10px 16px;
+    font-size:12px;color:var(--muted);display:flex;justify-content:space-between;
+  }
+  .role-frame-body{padding:20px}
+
+  /* 10. RELIABILITY NAVY SECTION */
+  .navy-section{background:var(--navy);color:#fff}
+  .navy-section .kicker{color:#7AD1CA}
+  .navy-section h2.display{color:#fff}
+  .navy-grid{display:grid;grid-template-columns:1fr 1fr;gap:36px 56px;margin-top:44px}
+  .navy-item{border-top:1px solid rgba(255,255,255,0.16);padding-top:20px}
+  .navy-item h3{font-size:19px;font-weight:600;margin-bottom:8px;color:#fff}
+  .navy-item p{font-size:15px;color:rgba(255,255,255,0.78)}
+
+  /* 11. FINAL CTA */
+  .final-cta{text-align:center;background:var(--bg)}
+  .final-cta .lead{margin:0 auto 28px}
+
+  /* 12. FOOTER */
+  footer{
+    background:var(--white);border-top:1px solid var(--border);
+    padding:56px var(--px) 36px;
+  }
+  .footer-inner{
+    max-width:var(--max-w);margin:0 auto;
+    display:grid;grid-template-columns:1.6fr 1fr 1fr 1.2fr;gap:36px;
+  }
+  .footer-col h4{font-size:13px;font-weight:600;color:var(--navy);margin-bottom:12px}
+  .footer-col ul{list-style:none;display:flex;flex-direction:column;gap:8px}
+  .footer-col a{font-size:13.5px;color:var(--muted);text-decoration:none}
+  .footer-col a:hover{color:var(--navy)}
+  .footer-bottom{
+    max-width:var(--max-w);margin:36px auto 0;padding-top:22px;border-top:1px solid var(--border);
+    font-size:12.5px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;
+  }
+
+  @media(max-width:1024px){
+    .hero-grid,.problem-grid,.journey-layout,.match-grid,.mumbai-sim-box,.prealert-grid,.role-stage{grid-template-columns:1fr}
+    .journey-visual-pin{position:static}
+    .j-step{opacity:1;min-height:auto}
+    .cap-grid{grid-template-columns:1fr}
+    .cap-item{border-right:none;border-bottom:1px solid var(--border);padding:20px 0}
+    .cap-item:last-child{border-bottom:none}
+    .footer-inner{grid-template-columns:1fr 1fr}
+  }
+  @media(max-width:768px){
+    .nav-right{display:none}
+    .mobile-btn{display:inline-flex}
+    .navy-grid,.footer-inner{grid-template-columns:1fr}
+    .hero-stage{min-height:260px;aspect-ratio:4/3}
+    .hero-canvas-wrap{inset:0}
+    .sim-caption{right:6px;bottom:6px}
+  }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#home">Skip to main content</a>
 
-<div id="canvas-container"></div>
+<!-- 1. NAVIGATION -->
+<header class="nav-header" id="navbar">
+  <div class="nav-inner">
+    <a class="brand" href="#home" aria-label="AarogyaMarg Home">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect x="13" y="4" width="10" height="28" rx="2.5" fill="#137F78"/>
+        <rect x="4" y="13" width="28" height="10" rx="2.5" fill="#137F78"/>
+        <path d="M5 18h6.5l2.2-4.5 3 9 2.3-4.5H31" stroke="#FAF9F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-word">AarogyaMarg</span>
+    </a>
 
-<div class="overlay">
-  <div class="header">
-    <div class="brand">
-      <div class="brand-mark"></div>
-      <div class="brand-text">
-        <div class="name">AROGYAMARG</div>
-        <div class="sub">Golden-Hour Routing · Mumbai</div>
-      </div>
-    </div>
-    <div class="top-tags">
-      <span class="tag live" id="live-feed-tag"><span class="dot"></span>Live Readiness Feed</span>
-      <span class="tag">PS-01 · Healthcare & Smart Mobility</span>
-    </div>
+    <nav class="nav-right" aria-label="Primary navigation">
+      <ul class="nav-links">
+        <li><a href="#how-it-works">How it Works</a></li>
+        <li class="nav-dropdown">
+          <button type="button" class="nav-drop-btn" id="platform-drop-btn" aria-expanded="false" aria-haspopup="true">
+            Platform
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="dropdown-menu" id="platform-drop-menu" role="menu">
+            <a href="#platform" role="menuitem">Role-based preview</a>
+            <a href="#matching-demo" role="menuitem">Matching engine demo</a>
+            <a href="#mumbai" role="menuitem">Mumbai traffic &amp; monsoon</a>
+            <a href="/dashboard" role="menuitem">Open full dashboard</a>
+          </div>
+        </li>
+      </ul>
+      <a class="btn-signin" href="/login">Sign in</a>
+    </nav>
+
+    <button class="mobile-btn" id="mobile-btn" type="button" aria-label="Open menu" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
   </div>
+</header>
 
-  <div class="hero">
-    <div class="eyebrow">The Golden-Hour Decision Engine</div>
-    <h1>The <span class="accent">right</span> hospital.<br />The <span class="accent">right</span> route.<br /><span class="accent">Right now.</span></h1>
-    <p class="subhead">In a Mumbai emergency, the nearest hospital is often <strong>not ready</strong>. ArogyaMarg matches each patient to the most clinically suitable reachable facility, routes the ambulance in real time, and sends an advance pre-alert so the team is prepared before arrival.</p>
-    <div class="stats">
-      <div class="stat"><div class="stat-val" id="stat-hosp">12<small>+</small></div><div class="stat-lbl">Hospitals</div></div>
-      <div class="stat"><div class="stat-val">~8<small>min</small></div><div class="stat-lbl">Saved / case</div></div>
-      <div class="stat"><div class="stat-val" id="stat-weight">0.6<small>·R</small></div><div class="stat-lbl">Readiness weight</div></div>
-      <div class="stat"><div class="stat-val" id="stat-alerts">24<small>/7</small></div><div class="stat-lbl" id="stat-alerts-lbl">Pre-alerts</div></div>
+<div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+  <div class="mobile-panel" role="dialog" aria-label="Mobile menu">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span class="brand-word">AarogyaMarg</span>
+      <button id="mobile-close" type="button" aria-label="Close menu" style="background:none;border:none;font-size:20px;color:var(--navy)">&times;</button>
     </div>
-    <div class="cta-row">
-      <a class="cta cta-primary" href="arogyamarg.html" id="btn-launch">⚡ Launch Live Prototype <span class="arrow">→</span></a>
-      <button class="cta cta-secondary" onclick="showHowItWorks()">📋 How it works</button>
-    </div>
-    <div class="quick-views">
-      <a class="quick-pill" href="arogyamarg.html?view=ambulance" data-launch="arogyamarg.html?view=ambulance">🚑 Ambulance Terminal</a>
-      <a class="quick-pill" href="arogyamarg.html?view=dispatch" data-launch="arogyamarg.html?view=dispatch">📡 Dispatcher Command</a>
-      <a class="quick-pill" href="arogyamarg.html?view=hospital" data-launch="arogyamarg.html?view=hospital">🏥 Hospital ER Feed</a>
-      <a class="quick-pill" href="arogyamarg.html?demo=1" data-launch="arogyamarg.html?demo=1">🎬 Auto Demo</a>
-    </div>
-  </div>
-
-  <div class="footer">
-    <div class="badges">
-      <span class="badge sdg3">SDG 3 · Good Health</span>
-      <span class="badge sdg9">SDG 9 · Innovation</span>
-      <span class="badge sdg11">SDG 11 · Cities</span>
-      <span class="badge">Simulated Data</span>
-    </div>
-    <div class="credit"><strong>Singularity 2.0</strong> · Problem Statement PS-01<br />Golden-Hour Ambulance Routing & Hospital Pre-Alert</div>
+    <a href="#how-it-works">How it Works</a>
+    <a href="#platform">Platform</a>
+    <a href="#mumbai">Mumbai</a>
+    <a href="/login" style="border-bottom:none;color:var(--teal);font-weight:600">Sign in</a>
+    <a href="/arogyamarg.html?role=dispatcher&amp;demo=1" class="btn-primary" style="justify-content:center;border-bottom:none;margin-top:8px">Explore Demo &rarr;</a>
   </div>
 </div>
 
-<div class="orbit-cue">Drag to orbit 3D twin</div>
-<div class="launch-flash" id="launch-flash"><div class="spinner"></div><div class="text">LOADING PROTOTYPE…</div></div>
+<main>
+  <!-- 2. INTERACTIVE 3D HERO -->
+  <section class="hero" id="home">
+    <div class="container">
+      <div class="hero-grid">
+        <div>
+          <h1 class="display hero-title">
+            <span class="line"><span class="line-inner">The right hospital.</span></span>
+            <span class="line"><span class="line-inner">The right route.</span></span>
+            <span class="line"><span class="line-inner teal-line">At the right time.</span></span>
+          </h1>
+          <p class="hero-sub">
+            Smart hospital matching and real-time ambulance routing for faster, more effective emergency care across Mumbai.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-primary" href="/arogyamarg.html?role=dispatcher&amp;demo=1">
+              Explore Demo <span class="arrow" aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </div>
 
+        <div class="hero-stage" id="hero-stage" aria-label="Illustrative 3D architectural scale model of Mumbai emergency routing">
+          <div class="hero-canvas-wrap" id="hero-canvas-wrap"></div>
+          <div class="hero-fallback" id="hero-fallback">
+            <svg viewBox="0 0 560 360" width="100%" role="img" aria-label="Illustrative Mumbai ambulance route to ready hospital">
+              <path d="M90 270 C140 285 250 280 350 220 C440 165 480 120 465 65 C430 45 310 55 245 105 C185 150 115 215 90 270Z" fill="#ECE8DF" stroke="#D7D2C7" stroke-width="2"/>
+              <path d="M180 235 Q280 220 355 155 T430 118" stroke="#137F78" stroke-width="5" fill="none" stroke-linecap="round"/>
+              <rect x="395" y="84" width="66" height="48" rx="4" fill="#FFFFFF" stroke="#17324D" stroke-width="1.5"/>
+              <rect x="422" y="96" width="12" height="12" fill="#137F78" rx="2"/>
+              <rect x="210" y="212" width="38" height="20" rx="4" fill="#FFFFFF" stroke="#17324D" stroke-width="1.5"/>
+              <rect x="210" y="222" width="38" height="4" fill="#D84B4B"/>
+            </svg>
+          </div>
+          <div class="ready-pill" id="hero-ready-pill" role="status" aria-live="polite">
+            <span class="ready-check" aria-hidden="true">&#10003;</span>
+            <span>Hospital ready</span>
+          </div>
+          <div class="sim-caption">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+            <span>Simulated demo</span>
+            <button class="motion-toggle" id="hero-motion-btn" type="button">Pause</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. CORE CAPABILITIES STRIP -->
+  <section class="cap-strip" aria-label="Core capabilities">
+    <div class="container">
+      <div class="cap-strip-inner">
+        <div class="cap-grid">
+          <div class="cap-item">
+            <svg class="cap-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01"/></svg>
+            <div>
+              <h3>Clinical matching</h3>
+              <p>Find hospitals that can treat the patient now.</p>
+            </div>
+          </div>
+          <div class="cap-item">
+            <svg class="cap-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+            <div>
+              <h3>Intelligent routing</h3>
+              <p>Choose the fastest and safest route considering traffic and monsoon conditions.</p>
+            </div>
+          </div>
+          <div class="cap-item">
+            <svg class="cap-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <div>
+              <h3>Hospital pre-alert</h3>
+              <p>Notify the receiving team with patient and ETA details.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. PROBLEM STORYTELLING -->
+  <section class="section" id="problem">
+    <div class="container">
+      <div class="problem-grid">
+        <div>
+          <span class="kicker">The problem</span>
+          <h2 class="display">The nearest hospital isn't always the right one.</h2>
+          <p class="lead">
+            An ambulance can reach a hospital quickly and still lose valuable time if the required bed, specialist or equipment is unavailable. In Mumbai, traffic and waterlogging make a second transfer even harder.
+          </p>
+        </div>
+
+        <div class="path-compare">
+          <div class="path-block" id="path-traditional">
+            <span class="path-label trad">Traditional approach</span>
+            <div class="flow-row">
+              <span class="flow-node">Patient</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node">Nearest hospital</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node warn">Required resource unavailable</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node warn">Further transfer</span>
+            </div>
+          </div>
+
+          <div class="path-block" id="path-aarogyamarg">
+            <span class="path-label am">AarogyaMarg approach</span>
+            <div class="flow-row">
+              <span class="flow-node">Patient</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node">Clinical readiness check</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node good">Suitable hospital</span>
+              <span class="flow-arrow">&rarr;</span>
+              <span class="flow-node good">Receiving team notified</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- 5. SCROLL-DRIVEN EMERGENCY JOURNEY -->
+  <section class="section section-white" id="how-it-works">
+    <div class="container">
+      <span class="kicker">How it works</span>
+      <h2 class="display">From the emergency call to the hospital door.</h2>
+      <p class="lead">Four coordinated stages guide a request from dispatch intake to receiving-bay readiness.</p>
+
+      <div class="journey-layout" id="journey-layout">
+        <div class="journey-visual-pin">
+          <svg id="journey-svg" viewBox="0 0 520 340" width="100%" role="img" aria-label="Scroll-driven Mumbai emergency routing workflow diagram">
+            <rect x="0" y="0" width="520" height="340" rx="8" fill="#FAF9F6"/>
+            <!-- Subtle Mumbai corridor grid -->
+            <path d="M40 250 H480 M40 165 H480 M155 40 V300 M335 40 V300" stroke="#E4E9EE" stroke-width="10" stroke-linecap="round"/>
+
+            <!-- Disruption marker (Stage 3) -->
+            <g id="j-disruption" opacity="0">
+              <circle cx="250" cy="165" r="14" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/>
+              <text x="250" y="169" text-anchor="middle" fill="#D84B4B" font-size="12" font-weight="700">!</text>
+              <text x="250" y="144" text-anchor="middle" fill="#D84B4B" font-size="10.5" font-weight="600">Disruption</text>
+            </g>
+
+            <!-- Primary & alt routes -->
+            <path id="j-route-main" d="M88 250 L155 250 L155 165 L335 165 L335 96 L418 96" stroke="#137F78" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="600" stroke-dashoffset="600"/>
+            <path id="j-route-alt" d="M88 250 L335 250 L335 96 L418 96" stroke="#137F78" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+
+            <!-- Nearest Hospital (ineligible in Stage 2) -->
+            <g id="j-hosp-near">
+              <rect x="128" y="128" width="54" height="36" rx="5" fill="#FFFFFF" stroke="#DCE3E8" stroke-width="1.5"/>
+              <text x="155" y="150" text-anchor="middle" fill="#17324D" font-size="10" font-weight="600">Nearest</text>
+              <g id="j-near-warn" opacity="0">
+                <rect x="96" y="96" width="118" height="22" rx="4" fill="#FDF2F2" stroke="#D84B4B"/>
+                <text x="155" y="111" text-anchor="middle" fill="#D84B4B" font-size="10" font-weight="600">0 ventilators free</text>
+              </g>
+            </g>
+
+            <!-- Eligible Destination Hospital -->
+            <g id="j-hosp-dest">
+              <rect x="392" y="68" width="84" height="48" rx="6" fill="#FFFFFF" stroke="#137F78" stroke-width="2"/>
+              <text x="434" y="90" text-anchor="middle" fill="#17324D" font-size="10.5" font-weight="700">Eligible ER</text>
+              <text x="434" y="104" text-anchor="middle" fill="#137F78" font-size="9.5" font-weight="600">ICU + Vent ready</text>
+            </g>
+
+            <!-- Pre-alert pill (Stage 4) -->
+            <g id="j-prealert-badge" opacity="0">
+              <rect x="348" y="34" width="144" height="24" rx="12" fill="#17324D"/>
+              <text x="420" y="50" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="600">Pre-alert confirmed</text>
+            </g>
+
+            <!-- Request pulse (Stage 1) -->
+            <g id="j-req-badge">
+              <circle cx="88" cy="250" r="14" fill="#EAF4F3" stroke="#137F78" stroke-width="1.5"/>
+              <text x="88" y="282" text-anchor="middle" fill="#17324D" font-size="10.5" font-weight="600">Emergency request</text>
+            </g>
+
+            <!-- Ambulance marker -->
+            <g id="j-amb" transform="translate(88,250)">
+              <rect x="-15" y="-9" width="30" height="18" rx="4" fill="#17324D"/>
+              <rect x="-4" y="-5" width="8" height="2.5" fill="#FFFFFF"/>
+              <rect x="-1.25" y="-7.75" width="2.5" height="8" fill="#FFFFFF"/>
+            </g>
+          </svg>
+        </div>
+
+        <div class="journey-steps">
+          <div class="j-step active" data-stage="1">
+            <span class="j-num">STAGE 01</span>
+            <h3>Understand the emergency</h3>
+            <p>The dispatcher records the patient's condition and required hospital resources.</p>
+          </div>
+          <div class="j-step" data-stage="2">
+            <span class="j-num">STAGE 02</span>
+            <h3>Find a hospital that can help</h3>
+            <p>Hospitals without the required resources are excluded before distance and travel time are considered.</p>
+          </div>
+          <div class="j-step" data-stage="3">
+            <span class="j-num">STAGE 03</span>
+            <h3>Plan the journey</h3>
+            <p>The route accounts for changing traffic, road closures and waterlogging.</p>
+          </div>
+          <div class="j-step" data-stage="4">
+            <span class="j-num">STAGE 04</span>
+            <h3>Prepare for arrival</h3>
+            <p>The receiving hospital gets the relevant patient details and estimated arrival time. Its response helps the crew confirm the destination or consider an alternative.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. INTERACTIVE HOSPITAL MATCHING ENGINE -->
+  <section class="section" id="matching-demo">
+    <div class="container">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap">
+        <div>
+          <span class="kicker">Clinical eligibility &amp; ranking</span>
+          <h2 class="display">Readiness comes before distance.</h2>
+          <p class="lead">AarogyaMarg first checks whether a hospital meets the clinical requirements. Only eligible hospitals are ranked.</p>
+        </div>
+        <button class="btn-reset" id="btn-reset-match" type="button">Reset demo</button>
+      </div>
+
+      <div class="match-grid">
+        <div>
+          <div class="scenario-list" role="radiogroup" aria-label="Select synthetic emergency scenario">
+            <button type="button" class="scenario-btn active" data-scenario="trauma">
+              <strong>Major trauma — Andheri</strong>
+              <span>Requires ICU bed, emergency bed, trauma team, ventilator, blood</span>
+            </button>
+            <button type="button" class="scenario-btn" data-scenario="cardiac">
+              <strong>Cardiac arrest — Bandra</strong>
+              <span>Requires ICU bed, emergency bed, cardiologist, ventilator</span>
+            </button>
+            <button type="button" class="scenario-btn" data-scenario="stroke">
+              <strong>Stroke — Dadar</strong>
+              <span>Requires ICU bed, emergency bed, neurosurgeon, ventilator</span>
+            </button>
+          </div>
+
+          <div class="req-box">
+            <div style="font-size:12.5px;font-weight:600;color:var(--navy)">Mandatory clinical requirements</div>
+            <div class="req-chips" id="match-req-chips"></div>
+          </div>
+        </div>
+
+        <div class="match-panel" aria-live="polite">
+          <div class="weight-bar-wrap">
+            <div style="font-size:13px;font-weight:600;color:var(--navy)">Existing scoring formula</div>
+            <div class="weight-bar" id="weight-bar">
+              <div class="wb-seg" style="width:0%;background:var(--teal)" data-w="60%"></div>
+              <div class="wb-seg" style="width:0%;background:var(--navy)" data-w="30%"></div>
+              <div class="wb-seg" style="width:0%;background:#9AA7B2" data-w="10%"></div>
+            </div>
+            <div class="weight-legend">
+              <span><span class="dot-swatch" style="background:var(--teal)"></span>60% — Hospital readiness</span>
+              <span><span class="dot-swatch" style="background:var(--navy)"></span>30% — Travel time</span>
+              <span><span class="dot-swatch" style="background:#9AA7B2"></span>10% — Distance</span>
+            </div>
+          </div>
+
+          <div class="hosp-compare" id="match-results-list"></div>
+          <div style="margin-top:12px;font-size:12px;color:var(--muted)" id="match-source-note">
+            Simulated read-only evaluation using the AarogyaMarg matching logic. Shared hospital data is not modified.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. MUMBAI TRAFFIC AND MONSOON SIMULATION -->
+  <section class="section section-white" id="mumbai">
+    <div class="container">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap">
+        <div>
+          <span class="kicker">Mumbai corridor simulation</span>
+          <h2 class="display">Built around the way Mumbai moves.</h2>
+          <p class="lead">A route that works in the morning may not work during peak-hour traffic or heavy monsoon rain.</p>
+        </div>
+
+        <div class="seg-control" role="tablist" aria-label="Mumbai road conditions">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-cond="normal">Normal conditions</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-cond="peak">Peak-hour traffic</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-cond="monsoon">Monsoon</button>
+        </div>
+      </div>
+
+      <div class="mumbai-sim-box">
+        <div class="mumbai-map-panel">
+          <svg viewBox="0 0 640 380" width="100%" role="img" aria-label="Simplified Mumbai emergency corridor simulation">
+            <rect x="0" y="0" width="640" height="380" rx="8" fill="#FAF9F6"/>
+            <!-- Corridor roads -->
+            <path d="M120 70 L165 160 L210 250 L255 320" stroke="#DCE3E8" stroke-width="10" fill="none" stroke-linecap="round"/>
+            <path d="M165 160 L370 165 L490 120" stroke="#DCE3E8" stroke-width="8" fill="none" stroke-linecap="round"/>
+            <path d="M210 250 L365 235 L435 190" stroke="#DCE3E8" stroke-width="8" fill="none" stroke-linecap="round"/>
+
+            <!-- Congestion overlay (Peak) -->
+            <path id="m-congestion" d="M138 106 L165 160 L205 238" stroke="#B9741D" stroke-width="7" fill="none" stroke-linecap="round" opacity="0"/>
+
+            <!-- Route -->
+            <path id="m-route-line" d="M125 85 L165 160 L200 226" stroke="#137F78" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Waterlogging zones (Monsoon) -->
+            <g id="m-waterlogging" opacity="0">
+              <circle cx="132" cy="108" r="8" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/><text x="146" y="112" fill="#D84B4B" font-size="11" font-weight="600">Andheri Subway</text>
+              <circle cx="176" cy="175" r="8" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/><text x="190" y="179" fill="#D84B4B" font-size="11" font-weight="600">Milan Subway</text>
+              <circle cx="242" cy="274" r="8" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/><text x="256" y="278" fill="#D84B4B" font-size="11" font-weight="600">Hindmata Junction</text>
+              <circle cx="352" cy="238" r="8" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/><text x="366" y="242" fill="#D84B4B" font-size="11" font-weight="600">Sion Circle</text>
+              <circle cx="420" cy="182" r="8" fill="#FDF2F2" stroke="#D84B4B" stroke-width="2"/><text x="434" y="186" fill="#D84B4B" font-size="11" font-weight="600">Kurla LBS Marg</text>
+            </g>
+
+            <!-- Hospitals -->
+            <circle cx="125" cy="85" r="7" fill="#17324D"/><text x="45" y="75" fill="#17324D" font-size="11.5" font-weight="600">Pickup (Andheri)</text>
+            <circle cx="200" cy="226" r="8" fill="#137F78"/><text x="214" y="229" fill="#17324D" font-size="11.5" font-weight="600">Bandra Lifeline</text>
+            <circle cx="486" cy="122" r="8" fill="#137F78"/><text x="442" y="106" fill="#17324D" font-size="11.5" font-weight="600">Powai Advanced Care</text>
+          </svg>
+        </div>
+
+        <div class="mumbai-info-panel" aria-live="polite">
+          <div>
+            <span class="kicker" style="margin-bottom:6px">Simulated route estimate</span>
+            <div class="sim-stat-big" id="m-eta-val">-- min</div>
+            <div style="font-size:14px;font-weight:600;color:var(--navy);margin-top:8px" id="m-dest-name">Bandra Lifeline Medical Centre</div>
+            <p style="font-size:14px;color:var(--muted);margin-top:10px" id="m-explanation">
+              Loading simulated route conditions...
+            </p>
+          </div>
+          <div style="padding-top:14px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)">
+            All travel times, congestion levels and waterlogging markers are simulated.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. HOSPITAL PRE-ALERT SECTION -->
+  <section class="section" id="prealert-demo">
+    <div class="container">
+      <div class="prealert-grid">
+        <div>
+          <span class="kicker">Advance notification</span>
+          <h2 class="display">Give the hospital time to prepare.</h2>
+          <p class="lead">
+            The receiving team can review the incoming emergency, check the required resources and respond before the ambulance arrives.
+          </p>
+          <div style="margin-top:20px;font-size:13px;color:var(--muted)">
+            Interactive demonstration below is isolated from live application data.
+          </div>
+        </div>
+
+        <div class="prealert-card" aria-live="polite">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+            <span style="font-size:13px;font-weight:700;color:var(--navy)">Incoming Pre-Alert Preview (Simulated)</span>
+            <span class="status-pill st-warn" id="pa-status-pill" style="padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600;background:var(--amber-soft);color:var(--amber)">Awaiting response</span>
+          </div>
+
+          <svg viewBox="0 0 360 28" width="100%" style="margin-bottom:10px" aria-hidden="true">
+            <circle cx="14" cy="14" r="6" fill="#17324D"/>
+            <line x1="24" y1="14" x2="336" y2="14" stroke="#DCE3E8" stroke-width="2"/>
+            <line id="pa-connect-line" x1="24" y1="14" x2="336" y2="14" stroke="#137F78" stroke-width="2.5" stroke-dasharray="320" stroke-dashoffset="0"/>
+            <circle cx="346" cy="14" r="6" fill="#137F78"/>
+          </svg>
+
+          <div class="pa-row"><span class="pa-k">Emergency type</span><span class="pa-v">Major trauma (Critical)</span></div>
+          <div class="pa-row"><span class="pa-k">Required resources</span><span class="pa-v">ICU bed, ER bed, Trauma team, Ventilator, Blood</span></div>
+          <div class="pa-row"><span class="pa-k">Ambulance identifier</span><span class="pa-v">AMB-01 (Simulated)</span></div>
+          <div class="pa-row"><span class="pa-k">Receiving hospital</span><span class="pa-v" id="pa-hospital">Bandra Lifeline Medical Centre</span></div>
+          <div class="pa-row"><span class="pa-k">Estimated arrival</span><span class="pa-v" id="pa-eta">14 min</span></div>
+          <div class="pa-row"><span class="pa-k">Hospital response</span><span class="pa-v" id="pa-resp">Pending review</span></div>
+
+          <div class="pa-actions">
+            <button type="button" class="btn-confirm" id="pa-btn-confirm">Confirm readiness</button>
+            <button type="button" class="btn-divert" id="pa-btn-divert">Request diversion</button>
+            <button type="button" class="btn-reset" id="pa-btn-reset">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. PLATFORM PREVIEW AND ROLE-BASED ACCESS -->
+  <section class="section section-white" id="platform">
+    <div class="container">
+      <span class="kicker">Role-based workspace</span>
+      <h2 class="display">One coordinated view for every team.</h2>
+      <p class="lead">Each role opens the interface tailored to its part of the response, synchronized through the same backend.</p>
+
+      <div class="role-tabs" role="tablist" aria-label="Platform roles">
+        <button type="button" class="role-tab active" role="tab" aria-selected="true" data-role="dispatcher">Emergency Dispatcher</button>
+        <button type="button" class="role-tab" role="tab" aria-selected="false" data-role="ambulance">Ambulance Crew</button>
+        <button type="button" class="role-tab" role="tab" aria-selected="false" data-role="hospital">Hospital Administrator</button>
+        <button type="button" class="role-tab" role="tab" aria-selected="false" data-role="sysadmin">System Administrator</button>
+      </div>
+
+      <div class="role-stage" id="role-stage">
+        <div>
+          <h3 class="sub-display" id="role-title">Emergency Dispatcher</h3>
+          <p style="color:var(--muted);margin:12px 0 22px" id="role-desc">
+            Emergency registration, clinical hospital matching, traffic-aware destination assignment and central tracking across Mumbai.
+          </p>
+          <a class="btn-primary" id="role-open-btn" href="/login?role=dispatcher">
+            Open demo <span class="arrow" aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+
+        <div class="role-frame">
+          <div class="role-frame-top">
+            <span id="role-frame-title">AarogyaMarg — Emergency Dispatcher View</span>
+            <span>Simulated Prototype</span>
+          </div>
+          <div class="role-frame-body" id="role-frame-body"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. RELIABILITY AND RESPONSIBLE DESIGN -->
+  <section class="section navy-section" id="reliability">
+    <div class="container">
+      <span class="kicker">Responsible architecture</span>
+      <h2 class="display">Designed for decisions that matter.</h2>
+
+      <div class="navy-grid">
+        <div class="navy-item">
+          <h3>Check before recommending</h3>
+          <p>Missing, stale or unverified hospital information older than 30 minutes is not treated as confirmed readiness.</p>
+        </div>
+        <div class="navy-item">
+          <h3>Account for changing conditions</h3>
+          <p>The prototype supports simulated peak-hour traffic, monsoon waterlogging zones and road closures.</p>
+        </div>
+        <div class="navy-item">
+          <h3>Keep teams informed</h3>
+          <p>Hospital responses and ambulance updates are synchronized through Server-Sent Events, with automatic browser localStorage and BroadcastChannel fallback.</p>
+        </div>
+        <div class="navy-item">
+          <h3>Support clinical judgment</h3>
+          <p>AarogyaMarg is a decision-support prototype. It does not replace trained emergency personnel or clinical judgment.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. FINAL CALL TO ACTION -->
+  <section class="section final-cta">
+    <div class="container">
+      <svg width="160" height="32" viewBox="0 0 160 32" style="margin-bottom:18px" aria-hidden="true">
+        <path d="M8 22 Q56 6 104 20 T152 12" stroke="#137F78" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <circle cx="8" cy="22" r="4" fill="#17324D"/>
+        <circle cx="152" cy="12" r="4" fill="#137F78"/>
+      </svg>
+      <h2 class="display">See the journey for yourself.</h2>
+      <p class="lead">
+        Explore how AarogyaMarg connects emergency dispatchers, ambulance crews and receiving hospitals in a simulated Mumbai emergency.
+      </p>
+      <div style="display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap">
+        <a class="btn-primary" href="/arogyamarg.html?role=dispatcher&amp;demo=1">
+          Launch the demo <span class="arrow" aria-hidden="true">&rarr;</span>
+        </a>
+        <a class="link-secondary" href="#home">Back to top</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 12. FOOTER -->
+<footer>
+  <div class="footer-inner">
+    <div>
+      <a class="brand" href="#home" style="margin-bottom:12px">
+        <svg width="30" height="30" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="13" y="4" width="10" height="28" rx="2.5" fill="#137F78"/>
+          <rect x="4" y="13" width="28" height="10" rx="2.5" fill="#137F78"/>
+          <path d="M5 18h6.5l2.2-4.5 3 9 2.3-4.5H31" stroke="#FAF9F6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="brand-word">AarogyaMarg</span>
+      </a>
+      <p style="font-size:13.5px;color:var(--muted);max-width:34ch">
+        Smart ambulance routing and hospital readiness coordination prototype designed for Mumbai.
+      </p>
+    </div>
+
+    <div class="footer-col">
+      <h4>Sections</h4>
+      <ul>
+        <li><a href="#how-it-works">How it works</a></li>
+        <li><a href="#platform">Platform</a></li>
+        <li><a href="#mumbai">Mumbai</a></li>
+        <li><a href="#reliability">About</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h4>Application</h4>
+      <ul>
+        <li><a href="/login">Sign in</a></li>
+        <li><a href="/arogyamarg.html?role=dispatcher&amp;demo=1">Launch demo</a></li>
+        <li><a href="/dashboard">Operational dashboard</a></li>
+      </ul>
+    </div>
+
+    <div class="footer-col">
+      <h4>Project Team</h4>
+      <ul>
+        <li><span style="font-size:13.5px;color:var(--navy);font-weight:600">Team SSKR</span></li>
+        <li><span style="font-size:13.5px;color:var(--muted)">D. J. Sanghvi College of Engineering, Mumbai</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer-bottom">
+    <span>AarogyaMarg is a hackathon prototype. Hospital capacity, patient records, ambulance positions and traffic conditions are simulated. It is not connected to real emergency services or hospital networks.</span>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
   }
 }
 </script>
 
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+<script>
+// 1. Navigation & Mobile Drawer
+const navbar=document.getElementById('navbar');
+window.addEventListener('scroll',()=>{
+  navbar.classList.toggle('scrolled',window.scrollY>24);
+},{passive:true});
 
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x040a12);
-scene.fog=new THREE.FogExp2(0x040a12,.018);
-
-const camera=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,400);
-camera.position.set(14,12,20);camera.lookAt(0,1.5,0);
-
-const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-document.getElementById('canvas-container').appendChild(renderer.domElement);
-
-const composer=new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene,camera));
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.85,.55,.15);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-
-const controls=new OrbitControls(camera,renderer.domElement);
-controls.enableDamping=true;controls.dampingFactor=.06;
-controls.autoRotate=true;controls.autoRotateSpeed=.35;
-controls.enableZoom=false;controls.enablePan=false;
-controls.minPolarAngle=Math.PI*.32;controls.maxPolarAngle=Math.PI*.52;
-controls.target.set(0,1.8,0);
-
-scene.add(new THREE.AmbientLight(0x1a2a4a,.55));
-const keyLight=new THREE.DirectionalLight(0xbfe0ff,1.4);
-keyLight.position.set(12,24,8);keyLight.castShadow=true;
-keyLight.shadow.mapSize.set(2048,2048);
-keyLight.shadow.camera.left=-22;keyLight.shadow.camera.right=22;
-keyLight.shadow.camera.top=22;keyLight.shadow.camera.bottom=-22;
-keyLight.shadow.camera.near=1;keyLight.shadow.camera.far=60;
-scene.add(keyLight);
-const rimLight=new THREE.DirectionalLight(0x2dd4bf,.6);rimLight.position.set(-14,8,-10);scene.add(rimLight);
-const cityGlow=new THREE.PointLight(0x3b82f6,.7,40);cityGlow.position.set(0,1.5,0);scene.add(cityGlow);
-
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x071322,roughness:.85,metalness:.25}));
-ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
-const grid=new THREE.GridHelper(60,60,0x2a6f9c,0x0c1f33);
-grid.position.y=.02;grid.material.opacity=.55;grid.material.transparent=true;scene.add(grid);
-
-const roadGroup=new THREE.Group();scene.add(roadGroup);
-const roadPaths=[
-  [[-22,-6],[-10,-2],[0,2],[10,5],[22,8]],
-  [[-20,-10],[-8,-6],[4,-3],[16,0],[24,4]],
-  [[-18,12],[-6,10],[4,7],[14,4],[22,0]],
-  [[-16,-14],[-4,-10],[8,-7],[18,-4],[26,-1]],
-  [[-6,-22],[-5,-8],[-3,4],[0,16]],
-  [[10,-22],[8,-8],[6,4],[4,18]],
-];
-const roadMat=new THREE.LineBasicMaterial({color:0x2dd4bf,transparent:true,opacity:.35});
-roadPaths.forEach(points=>{
-  const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,.05,z)));
-  const geo=new THREE.BufferGeometry().setFromPoints(curve.getPoints(80));
-  roadGroup.add(new THREE.Line(geo,roadMat));
-});
-const faintRoadMat=new THREE.LineBasicMaterial({color:0x1e4d70,transparent:true,opacity:.4});
-for(let i=0;i<10;i++){
-  const x=-20+i*4.5;
-  const curve=new THREE.CatmullRomCurve3([
-    new THREE.Vector3(x,.03,-24),
-    new THREE.Vector3(x+(Math.random()-.5)*3,.03,-8),
-    new THREE.Vector3(x+(Math.random()-.5)*3,.03,8),
-    new THREE.Vector3(x+(Math.random()-.5)*3,.03,24),
-  ]);
-  roadGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)),faintRoadMat));
+const mobileBtn=document.getElementById('mobile-btn');
+const mobileDrawer=document.getElementById('mobile-drawer');
+const mobileClose=document.getElementById('mobile-close');
+function setMobileMenu(open){
+  mobileDrawer.classList.toggle('open',open);
+  mobileBtn.setAttribute('aria-expanded',open?'true':'false');
+  mobileDrawer.setAttribute('aria-hidden',open?'false':'true');
 }
+mobileBtn.addEventListener('click',()=>setMobileMenu(true));
+mobileClose.addEventListener('click',()=>setMobileMenu(false));
+mobileDrawer.addEventListener('click',e=>{if(e.target===mobileDrawer)setMobileMenu(false);});
+mobileDrawer.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setMobileMenu(false)));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&mobileDrawer.classList.contains('open'))setMobileMenu(false);});
 
-const cityGroup=new THREE.Group();scene.add(cityGroup);
-const buildingMatBase=new THREE.MeshStandardMaterial({color:0x0c1a2e,roughness:.7,metalness:.4,emissive:0x061424,emissiveIntensity:.6});
-function createBuilding(x,z,width,depth,height,accentColor){
-  const group=new THREE.Group();
-  const body=new THREE.Mesh(new THREE.BoxGeometry(width,height,depth),buildingMatBase);
-  body.position.y=height/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
-  const topLight=new THREE.Mesh(new THREE.BoxGeometry(width*.6,.08,depth*.6),new THREE.MeshBasicMaterial({color:accentColor}));
-  topLight.position.y=height+.05;group.add(topLight);
-  const bands=Math.floor(height/.9);
-  for(let i=0;i<bands;i++){
-    const bandY=.5+i*.9;if(bandY>height-.3)break;
-    const band=new THREE.Mesh(new THREE.BoxGeometry(width*.85,.05,depth*.85),new THREE.MeshBasicMaterial({color:accentColor,transparent:true,opacity:.25+Math.random()*.35}));
-    band.position.y=bandY;group.add(band);
-  }
-  group.position.set(x,0,z);return group;
-}
-const buildingColors=[0x2dd4bf,0x3b82f6,0x8b5cf6,0x06b6d4,0x14b8a6];
-const placed=[];
-for(let i=0;i<55;i++){
-  const angle=Math.random()*Math.PI*2;const dist=7+Math.random()*15;
-  const x=Math.cos(angle)*dist;const z=Math.sin(angle)*dist;
-  if(placed.some(p=>Math.hypot(p.x-x,p.z-z)<2.4))continue;
-  placed.push({x,z});
-  const width=.9+Math.random()*1.2,depth=.9+Math.random()*1.2,height=1.5+Math.random()*5.5;
-  const color=buildingColors[Math.floor(Math.random()*buildingColors.length)];
-  cityGroup.add(createBuilding(x,z,width,depth,height,color));
-}
-[[-14,-10,8],[15,8,9],[-18,12,7],[12,-14,8.5]].forEach(([x,z,h])=>cityGroup.add(createBuilding(x,z,1.6,1.6,h,0x2dd4bf)));
-
-const hospitalGroup=new THREE.Group();scene.add(hospitalGroup);
-const hospitals=[
-  {name:'Andheri Metro Trauma',x:-10,z:9,ready:false},
-  {name:'Bandra Lifeline',x:8,z:7,ready:true},
-  {name:'Powai Advanced Care',x:-6,z:-8,ready:true},
-  {name:'Sion Trauma & Burns',x:9,z:-6,ready:true},
-  {name:'Dadar Medical Centre',x:-12,z:3,ready:false},
-  {name:'Parel Neuro Institute',x:4,z:12,ready:true},
-];
-const hospitalPositions=[];
-hospitals.forEach(h=>{
-  const color=h.ready?0x2dd4bf:0xff4d4d;
-  const sphere=new THREE.Mesh(new THREE.SphereGeometry(.42,20,20),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.6,roughness:.3}));
-  sphere.position.set(h.x,.7,h.z);sphere.castShadow=true;hospitalGroup.add(sphere);
-  const aura=new THREE.Mesh(new THREE.SphereGeometry(.85,12,12),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.15,depthWrite:false}));
-  aura.position.copy(sphere.position);hospitalGroup.add(aura);
-  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,3.5,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5}));
-  beam.position.set(h.x,2.4,h.z);hospitalGroup.add(beam);
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.55,.03,12,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7}));
-  ring.rotation.x=Math.PI/2;ring.position.set(h.x,.12,h.z);hospitalGroup.add(ring);
-  hospitalPositions.push({...h,sphere,aura,ring,beam});
-});
-
-const ambulanceGroup=new THREE.Group();scene.add(ambulanceGroup);
-const ambBody=new THREE.Mesh(new THREE.BoxGeometry(.75,.4,1),new THREE.MeshStandardMaterial({color:0xffdd44,emissive:0x442200,emissiveIntensity:.4,roughness:.4}));
-ambBody.position.y=.32;ambBody.castShadow=true;ambulanceGroup.add(ambBody);
-const ambCabin=new THREE.Mesh(new THREE.BoxGeometry(.55,.28,.42),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.3}));
-ambCabin.position.set(0,.44,.32);ambulanceGroup.add(ambCabin);
-const sirenRed=new THREE.Mesh(new THREE.BoxGeometry(.22,.1,.12),new THREE.MeshBasicMaterial({color:0xff2222}));
-sirenRed.position.set(.18,.62,0);ambulanceGroup.add(sirenRed);
-const sirenBlue=new THREE.Mesh(new THREE.BoxGeometry(.22,.1,.12),new THREE.MeshBasicMaterial({color:0x2266ff}));
-sirenBlue.position.set(-.18,.62,0);ambulanceGroup.add(sirenBlue);
-const sirenLight=new THREE.PointLight(0xff3333,2,4);sirenLight.position.set(0,.7,0);ambulanceGroup.add(sirenLight);
-
-const routePoints=[
-  new THREE.Vector3(-10,.35,9),new THREE.Vector3(-4,.35,4),new THREE.Vector3(2,.35,2),
-  new THREE.Vector3(6,.35,5),new THREE.Vector3(8,.35,7),new THREE.Vector3(6,.35,-2),
-  new THREE.Vector3(2,.35,-6),new THREE.Vector3(-6,.35,-8),new THREE.Vector3(-12,.35,-2),
-  new THREE.Vector3(-10,.35,9),
-];
-const routeCurve=new THREE.CatmullRomCurve3(routePoints);
-const routeLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints(routeCurve.getPoints(200)),new THREE.LineBasicMaterial({color:0x2dd4bf,transparent:true,opacity:.55}));
-scene.add(routeLine);
-
-const pulseGroup=new THREE.Group();scene.add(pulseGroup);
-for(let i=0;i<6;i++){
-  const pulse=new THREE.Mesh(new THREE.SphereGeometry(.08,8,8),new THREE.MeshBasicMaterial({color:0x5eead4,transparent:true,opacity:.9}));
-  pulseGroup.add(pulse);
-}
-
-const particleCount=1200;
-const pGeo=new THREE.BufferGeometry();
-const pPos=new Float32Array(particleCount*3);
-const pCol=new Float32Array(particleCount*3);
-for(let i=0;i<particleCount;i++){
-  const r=5+Math.random()*20,theta=Math.random()*Math.PI*2,phi=Math.acos(2*Math.random()-1);
-  const x=Math.sin(phi)*Math.cos(theta)*r,y=Math.abs(Math.sin(phi)*Math.sin(theta)*r*.4)+.5,z=Math.cos(phi)*r;
-  pPos[i*3]=x;pPos[i*3+1]=y;pPos[i*3+2]=z;
-  const t=Math.random();
-  pCol[i*3]=.17+t*.1;pCol[i*3+1]=.83-t*.3;pCol[i*3+2]=.74+t*.25;
-}
-pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
-pGeo.setAttribute('color',new THREE.BufferAttribute(pCol,3));
-const particles=new THREE.Points(pGeo,new THREE.PointsMaterial({size:.08,vertexColors:true,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true}));
-scene.add(particles);
-
-const clock=new THREE.Clock();
-function animate(){
-  const t=clock.getElapsedTime();
-  controls.update();
-  const progress=(t*.055)%1;
-  const pos=routeCurve.getPoint(progress);
-  const tangent=routeCurve.getTangent(progress).normalize();
-  ambulanceGroup.position.copy(pos);ambulanceGroup.position.y=.35;
-  ambulanceGroup.rotation.y=Math.atan2(tangent.x,tangent.z);
-  sirenLight.intensity=1.8+Math.sin(t*22)*1.2;
-  sirenRed.material.color.setHex(Math.sin(t*22)>0?0xff2222:0x660000);
-  sirenBlue.material.color.setHex(Math.sin(t*22)<0?0x2266ff:0x002266);
-  pulseGroup.children.forEach((dot,i)=>{
-    const p=((t*.055+i/6)%1);
-    dot.position.copy(routeCurve.getPoint(p));dot.position.y=.45;
-    dot.scale.setScalar(1+Math.sin(t*3+i)*.3);
+// Platform dropdown menu
+const dropBtn=document.getElementById('platform-drop-btn');
+const dropMenu=document.getElementById('platform-drop-menu');
+if(dropBtn&&dropMenu){
+  dropBtn.addEventListener('click',e=>{
+    e.stopPropagation();
+    const open=dropMenu.classList.toggle('open');
+    dropBtn.setAttribute('aria-expanded',open?'true':'false');
   });
-  hospitalPositions.forEach((h,i)=>{
-    const s=1+Math.sin(t*2+i)*.12;h.ring.scale.setScalar(s);
-    h.aura.scale.setScalar(1+Math.sin(t*1.5+i)*.15);
-    h.aura.material.opacity=.12+Math.sin(t*2+i)*.06;
-  });
-  particles.rotation.y=t*.015;particles.rotation.x=Math.sin(t*.05)*.03;
-  camera.position.y=12+Math.sin(t*.35)*.15;
-  camera.rotation.z=Math.sin(t*.15)*.02;
-  composer.render();
-  requestAnimationFrame(animate);
-}
-animate();
-
-addEventListener('resize',()=>{
-  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth,innerHeight);
-  composer.setSize(innerWidth,innerHeight);
-  bloom.resolution.set(innerWidth,innerHeight);
-});
-
-const flash=document.getElementById('launch-flash');
-function navigateToPrototype(url){
-  flash.classList.add('show');
-  setTimeout(()=>{window.location.href=url;},350);
-}
-document.getElementById('btn-launch').addEventListener('click',(e)=>{
-  e.preventDefault();
-  navigateToPrototype('arogyamarg.html');
-});
-document.querySelectorAll('[data-launch]').forEach(el=>{
-  el.addEventListener('click',(e)=>{
-    e.preventDefault();
-    navigateToPrototype(el.dataset.launch);
-  });
-});
-
-if(location.protocol!=='file:'){
-  fetch('/api/state').then(r=>r.ok?r.json():null).then(s=>{
-    if(!s)return;
-    const ready=s.hospitals.filter(h=>(h.staleMin||0)<=30).length;
-    document.getElementById('stat-hosp').innerHTML=`${ready}<small>/${s.hospitals.length}</small>`;
-    document.getElementById('stat-weight').innerHTML=`${Number(s.weights.readiness).toFixed(2)}<small>·R</small>`;
-    if(s.alertsSent>0){
-      document.getElementById('stat-alerts').innerHTML=`${s.alertsSent}<small> live</small>`;
-      document.getElementById('stat-alerts-lbl').textContent='Pre-alerts sent';
+  dropMenu.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{
+    dropMenu.classList.remove('open');dropBtn.setAttribute('aria-expanded','false');
+  }));
+  document.addEventListener('click',e=>{
+    if(!dropMenu.contains(e.target)&&e.target!==dropBtn){
+      dropMenu.classList.remove('open');dropBtn.setAttribute('aria-expanded','false');
     }
-    document.getElementById('live-feed-tag').innerHTML=`<span class="dot"></span>Server Connected · ${ready} Ready`;
-  }).catch(()=>{});
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){dropMenu.classList.remove('open');dropBtn.setAttribute('aria-expanded','false');}
+  });
 }
 
-window.showHowItWorks=()=>{
-  const el=document.createElement('div');
-  el.innerHTML=`
-    <div style="max-width:640px;background:#0f1f33;border:1px solid rgba(45,212,191,.4);border-radius:18px;padding:28px;box-shadow:0 24px 70px rgba(0,0,0,.7)" onclick="event.stopPropagation()">
-      <div style="font-size:12px;letter-spacing:2px;color:#2dd4bf;font-weight:700;text-transform:uppercase;margin-bottom:12px">HOW IT WORKS</div>
-      <div style="font-size:22px;font-weight:800;margin-bottom:12px;line-height:1.3">Two-stage matching, in under 2 seconds</div>
-      <div style="font-size:13px;color:#c7d9ef;line-height:1.7">
-        <p style="margin-bottom:10px"><strong style="color:#2dd4bf">Stage 1 — Clinical eligibility:</strong> Every hospital is checked against the patient's mandatory resource list (ICU, ventilator, trauma team, blood bank, etc.). Any hospital missing one is rejected with a clear reason. Data older than 30 minutes is flagged <em>UNVERIFIED</em> and never counted as confirmed availability.</p>
-        <p style="margin-bottom:10px"><strong style="color:#2dd4bf">Stage 2 — Weighted ranking:</strong></p>
-        <div style="padding:10px;background:#040a12;border:1px solid #1e3a5c;border-radius:8px;font-family:monospace;text-align:center;margin:8px 0;color:#5eead4">Score = 0.6·R + 0.3·T + 0.1·D</div>
-        <p style="font-size:12px;color:#8aa4c8">R = readiness · T = travel time · D = distance. Weights are adjustable live from the dispatcher UI.</p>
-      </div>
-      <button onclick="this.parentElement.parentElement.remove()" style="margin-top:18px;padding:10px 20px;border-radius:10px;background:#2dd4bf;color:#03151f;font-weight:700;border:none;cursor:pointer;font-family:inherit">Close</button>
-    </div>`;
-  Object.assign(el.style,{position:'fixed',inset:0,zIndex:9999,background:'rgba(4,10,18,.92)',backdropFilter:'blur(12px)',display:'flex',alignItems:'center',justifyContent:'center',padding:'28px',fontFamily:'Inter, sans-serif',color:'#eaf2ff'});
-  el.onclick=()=>el.remove();
-  document.body.appendChild(el);
+// Active nav indicator
+const navLinks=document.querySelectorAll('.nav-links a');
+const navSections=['how-it-works','platform','mumbai','reliability'].map(id=>document.getElementById(id));
+const secObs=new IntersectionObserver(entries=>{
+  entries.forEach(en=>{
+    if(en.isIntersecting){
+      navLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+en.target.id));
+    }
+  });
+},{rootMargin:'-35% 0px -55% 0px'});
+navSections.forEach(s=>{if(s)secObs.observe(s);});
+
+// 2. Interactive Matching Demo (Isolated Read-Only API + Deterministic Mirror)
+const SCENARIOS={
+  trauma:{
+    lat:19.1136,lng:72.8697,
+    reqs:['ICU bed','Emergency bed','Trauma team','Ventilator','Blood availability'],
+    keys:['icu_bed','er_bed','trauma_team','ventilator','blood_bank'],
+    fallback:[
+      {name:'Bandra Lifeline Medical Centre',area:'Bandra',distKm:6.8,etaMin:18,fresh:'1m ago',eligible:true,score:0.842,avail:['ICU (4/14)','ER (7/20)','Vent (4/8)','Trauma team','Blood'],missing:[]},
+      {name:'Powai Advanced Care Hospital',area:'Powai',distKm:5.4,etaMin:15,fresh:'1m ago',eligible:true,score:0.884,avail:['ICU (6/14)','ER (9/22)','Vent (5/8)','Trauma team','Blood'],missing:[]},
+      {name:'Andheri Metro Trauma Hospital',area:'Andheri',distKm:1.2,etaMin:5,fresh:'2m ago',eligible:false,score:null,avail:['ICU (3/12)','Trauma team','Blood'],missing:['No free ventilator']}
+    ]
+  },
+  cardiac:{
+    lat:19.0596,lng:72.8295,
+    reqs:['ICU bed','Emergency bed','Cardiologist','Ventilator'],
+    keys:['icu_bed','er_bed','cardiologist','ventilator'],
+    fallback:[
+      {name:'Bandra Lifeline Medical Centre',area:'Bandra',distKm:0.9,etaMin:4,fresh:'1m ago',eligible:true,score:0.892,avail:['ICU (4/14)','ER (7/20)','Cardiologist','Vent (4/8)'],missing:[]},
+      {name:'Juhu Cardiac & Critical Care',area:'Juhu',distKm:6.4,etaMin:17,fresh:'4m ago',eligible:true,score:0.781,avail:['ICU (2/10)','ER (4/12)','Cardiologist','Vent (2/5)'],missing:[]},
+      {name:'Sion Trauma & Emergency Unit',area:'Sion',distKm:5.2,etaMin:14,fresh:'1m ago',eligible:false,score:null,avail:['ICU (4/10)','Vent (3/6)'],missing:['No cardiologist on duty']}
+    ]
+  },
+  stroke:{
+    lat:19.0178,lng:72.8478,
+    reqs:['ICU bed','Emergency bed','Neurosurgeon','Ventilator'],
+    keys:['icu_bed','er_bed','neurosurgeon','ventilator'],
+    fallback:[
+      {name:'Parel Neuro & Stroke Centre',area:'Lower Parel',distKm:4.1,etaMin:11,fresh:'2m ago',eligible:true,score:0.858,avail:['ICU (4/12)','ER (5/14)','Neurosurgeon','Vent (3/6)'],missing:[]},
+      {name:'Sion Trauma & Emergency Unit',area:'Sion',distKm:3.9,etaMin:11,fresh:'1m ago',eligible:true,score:0.841,avail:['ICU (4/10)','ER (6/18)','Neurosurgeon','Vent (3/6)'],missing:[]},
+      {name:'Borivali Care General Hospital',area:'Borivali',distKm:28.4,etaMin:52,fresh:'95m ago (Unverified)',eligible:false,score:null,avail:['ICU (4/6)'],missing:['No neurosurgeon on duty','Data unverified (>30m)']}
+    ]
+  }
 };
+
+function renderScenario(key){
+  const sc=SCENARIOS[key];
+  document.querySelectorAll('.scenario-btn').forEach(b=>b.classList.toggle('active',b.dataset.scenario===key));
+  document.getElementById('match-req-chips').innerHTML=sc.reqs.map(r=>`<span class="req-chip">${r}</span>`).join('');
+  const list=document.getElementById('match-results-list');
+  list.innerHTML='<div style="font-size:13px;color:var(--muted);padding:12px 0">Evaluating simulated hospital readiness...</div>';
+
+  const drawRows=(rows,fromApi)=>{
+    list.innerHTML=rows.map(r=>`
+      <div class="hc-row ${r.eligible?'elig':'excl'}">
+        <div class="hc-top">
+          <div>
+            <div class="hc-name">${r.name}</div>
+            <div class="hc-meta">${r.area} · ${r.distKm} km · ~${r.etaMin} min · Updated ${r.fresh}</div>
+          </div>
+          <div style="text-align:right">
+            ${r.eligible?`<div class="hc-score">${r.score.toFixed(3)}</div><div style="font-size:11px;color:var(--teal);font-weight:600">Eligible</div>`:`<div style="font-size:12.5px;color:var(--red);font-weight:600">Excluded</div>`}
+          </div>
+        </div>
+        ${r.missing.length?`<div class="hc-reason">Missing: ${r.missing.join(' · ')}</div>`:`<div style="font-size:12.5px;color:var(--teal);margin-top:6px">Confirmed: ${r.avail.join(' · ')}</div>`}
+      </div>`).join('');
+    document.getElementById('match-source-note').textContent=fromApi
+      ? 'Read-only live query to /api/match (simulated hospital dataset). No state modified.'
+      : 'Simulated evaluation using deterministic matching rules derived from the existing engine.';
+  };
+
+  if(location.protocol!=='file:'){
+    fetch('/api/match',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({lat:sc.lat,lng:sc.lng,resources:sc.keys})
+    }).then(r=>r.ok?r.json():null).then(res=>{
+      if(!res||!res.recs){drawRows(sc.fallback,false);return;}
+      const topElig=res.recs.filter(x=>x.confirmedEligible).slice(0,2);
+      const topExcl=res.recs.filter(x=>!x.confirmedEligible).slice(0,1);
+      const combined=[...topElig,...topExcl].map(x=>({
+        name:x.hospital.name.replace(' (SIMULATED)',''),
+        area:x.hospital.area,distKm:x.distKm,etaMin:x.etaMin,
+        fresh:x.verified?`${x.hospital.staleMin}m ago`:`${x.hospital.staleMin}m ago (Unverified)`,
+        eligible:x.confirmedEligible,score:x.score,
+        avail:x.availableResources,missing:x.missingResources.length?x.missingResources:(x.verified?[]:['Unverified (>30m)'])
+      }));
+      drawRows(combined,true);
+    }).catch(()=>drawRows(sc.fallback,false));
+  }else{
+    drawRows(sc.fallback,false);
+  }
+}
+
+document.querySelectorAll('.scenario-btn').forEach(b=>b.addEventListener('click',()=>renderScenario(b.dataset.scenario)));
+document.getElementById('btn-reset-match').addEventListener('click',()=>renderScenario('trauma'));
+renderScenario('trauma');
+
+// 3. Mumbai Traffic & Monsoon Simulation (Read-Only)
+const MUMBAI_MODES={
+  normal:{
+    traffic:'light',flood:false,
+    path:'M125 85 L165 160 L200 226',
+    congestion:0,water:0,
+    fallbackEta:14,
+    dest:'Powai Advanced Care Hospital',
+    note:'Normal daytime corridor conditions across Andheri and Powai. Standard simulated travel time applies.'
+  },
+  peak:{
+    traffic:'heavy',flood:false,
+    path:'M125 85 L165 160 L200 226',
+    congestion:0.85,water:0,
+    fallbackEta:21,
+    dest:'Powai Advanced Care Hospital',
+    note:'Peak-hour congestion adds travel delay along Western Express corridors; Powai remains the highest-scoring eligible match.'
+  },
+  monsoon:{
+    traffic:'moderate',flood:true,
+    path:'M125 85 L320 130 L486 122',
+    congestion:0.55,water:1,
+    fallbackEta:26,
+    dest:'Powai Advanced Care Hospital',
+    note:'Simulated monsoon waterlogging at Andheri Subway, Milan Subway, Hindmata Junction, Sion Circle and Kurla LBS Marg increases corridor travel times.'
+  }
+};
+
+function setMumbaiMode(mode){
+  const cfg=MUMBAI_MODES[mode];
+  document.querySelectorAll('.seg-btn').forEach(b=>{
+    const on=b.dataset.cond===mode;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-selected',on?'true':'false');
+  });
+  document.getElementById('m-congestion').style.opacity=cfg.congestion;
+  document.getElementById('m-waterlogging').style.opacity=cfg.water;
+  const routeEl=document.getElementById('m-route-line');
+  routeEl.setAttribute('d',cfg.path);
+
+  const etaEl=document.getElementById('m-eta-val');
+  const destEl=document.getElementById('m-dest-name');
+  const expEl=document.getElementById('m-explanation');
+
+  if(location.protocol!=='file:'){
+    fetch('/api/match',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({lat:19.1136,lng:72.8697,resources:['icu_bed','er_bed','trauma_team','ventilator','blood_bank'],trafficLevel:cfg.traffic,floodMode:cfg.flood})
+    }).then(r=>r.ok?r.json():null).then(res=>{
+      if(!res||!res.recs){etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;return;}
+      const best=res.recs.find(x=>x.hospital.id===res.bestId)||res.recs[0];
+      etaEl.textContent=`~${best.etaMin} min`;
+      destEl.textContent=best.hospital.name.replace(' (SIMULATED)','');
+      expEl.textContent=cfg.note+' '+res.explanation;
+    }).catch(()=>{etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;});
+  }else{
+    etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;
+  }
+}
+document.querySelectorAll('.seg-btn').forEach(b=>b.addEventListener('click',()=>setMumbaiMode(b.dataset.cond)));
+setMumbaiMode('normal');
+
+// 4. Isolated Hospital Pre-Alert Demo
+const paPill=document.getElementById('pa-status-pill');
+const paHosp=document.getElementById('pa-hospital');
+const paEta=document.getElementById('pa-eta');
+const paResp=document.getElementById('pa-resp');
+document.getElementById('pa-btn-confirm').addEventListener('click',()=>{
+  paPill.textContent='Readiness confirmed';
+  paPill.style.background='var(--teal-soft)';paPill.style.color='var(--teal-dark)';
+  paResp.textContent='Receiving team notified and preparing bay';
+});
+document.getElementById('pa-btn-divert').addEventListener('click',()=>{
+  paPill.textContent='Diversion requested';
+  paPill.style.background='var(--red-soft)';paPill.style.color='var(--red)';
+  paHosp.textContent='Re-matched: Powai Advanced Care Hospital';
+  paEta.textContent='16 min';
+  paResp.textContent='Alternative eligible hospital notified (simulated)';
+});
+document.getElementById('pa-btn-reset').addEventListener('click',()=>{
+  paPill.textContent='Awaiting response';
+  paPill.style.background='var(--amber-soft)';paPill.style.color='var(--amber)';
+  paHosp.textContent='Bandra Lifeline Medical Centre';
+  paEta.textContent='14 min';
+  paResp.textContent='Pending review';
+});
+
+// 5. Role-Based Platform Showcase
+const ROLE_DATA={
+  dispatcher:{
+    title:'Emergency Dispatcher',
+    desc:'Emergency registration, clinical hospital matching, traffic-aware destination assignment and central tracking across Mumbai.',
+    link:'/login?role=dispatcher',
+    frameTitle:'AarogyaMarg — Emergency Dispatcher View',
+    html:`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
+      <div style="background:#FAF9F6;border:1px solid #DCE3E8;padding:10px;border-radius:8px"><div style="font-size:18px;font-weight:700;color:#17324D">12</div><div style="font-size:11px;color:#687786">Hospitals (Simulated)</div></div>
+      <div style="background:#FAF9F6;border:1px solid #DCE3E8;padding:10px;border-radius:8px"><div style="font-size:18px;font-weight:700;color:#137F78">7</div><div style="font-size:11px;color:#687786">Available</div></div>
+      <div style="background:#FAF9F6;border:1px solid #DCE3E8;padding:10px;border-radius:8px"><div style="font-size:18px;font-weight:700;color:#17324D">4</div><div style="font-size:11px;color:#687786">Ambulance Units</div></div>
+    </div>
+    <div style="border:1px solid #DCE3E8;border-radius:8px;padding:12px;font-size:13px;color:#142536">
+      <strong>Active Dispatch Preview:</strong> EMG-1042 (Andheri) &rarr; Bandra Lifeline Medical Centre · Est. 18 min · Status: Pre-alerted
+    </div>`
+  },
+  ambulance:{
+    title:'Ambulance Crew',
+    desc:'Destination details, step-by-step route overview on OpenStreetMap and real-time hospital response updates.',
+    link:'/login?role=ambulance',
+    frameTitle:'AarogyaMarg — Ambulance Crew View',
+    html:`<div style="border:1px solid #137F78;background:#EAF4F3;border-radius:8px;padding:14px;margin-bottom:12px">
+      <div style="font-size:12px;font-weight:600;color:#005B59">ASSIGNED DESTINATION</div>
+      <div style="font-size:16px;font-weight:700;color:#17324D;margin:2px 0">Bandra Lifeline Medical Centre</div>
+      <div style="font-size:13px;color:#687786">Unit AMB-01 · 6.8 km · Est. 18 min · Hospital response: Confirmed</div>
+    </div>
+    <div style="font-size:12.5px;color:#687786">OSRM driving corridor plotted with monsoon and closure adjustments.</div>`
+  },
+  hospital:{
+    title:'Hospital Administrator',
+    desc:'Manage ICU beds, emergency beds, ventilators, blood units and specialists, and respond to incoming pre-alerts.',
+    link:'/login?role=hospital',
+    frameTitle:'AarogyaMarg — Hospital Administrator View',
+    html:`<div style="border:1px solid #DCE3E8;border-left:3px solid #D84B4B;border-radius:8px;padding:14px;margin-bottom:12px">
+      <div style="font-size:12px;font-weight:600;color:#D84B4B">INCOMING PRE-ALERT · CRITICAL</div>
+      <div style="font-size:15px;font-weight:700;color:#17324D;margin:3px 0">Major trauma — ETA 14 min</div>
+      <div style="font-size:12.5px;color:#687786">Needs: ICU bed, ER bed, Trauma team, Ventilator, Blood</div>
+    </div>
+    <div style="font-size:12.5px;color:#687786">Capacity updates refresh the 30-minute staleness timestamp immediately.</div>`
+  },
+  sysadmin:{
+    title:'System Administrator',
+    desc:'Full simulated hospital network directory, scoring weight calibration and system activity audit log.',
+    link:'/login?role=sysadmin',
+    frameTitle:'AarogyaMarg — System Administrator View',
+    html:`<div style="border:1px solid #DCE3E8;border-radius:8px;padding:12px;font-size:13px;margin-bottom:10px">
+      <strong>Hospital Network Directory:</strong> Filter by status (Available, Partially Available, Unavailable, Unverified) across 12 Mumbai facilities.
+    </div>
+    <div style="font-size:12.5px;color:#687786">Role-protected controls restrict scoring weight edits to System Administrator access.</div>`
+  }
+};
+
+function renderRoleTab(roleKey){
+  const d=ROLE_DATA[roleKey];
+  document.querySelectorAll('.role-tab').forEach(t=>{
+    const on=t.dataset.role===roleKey;
+    t.classList.toggle('active',on);
+    t.setAttribute('aria-selected',on?'true':'false');
+  });
+  const stage=document.getElementById('role-stage');
+  stage.style.opacity='0.3';
+  setTimeout(()=>{
+    document.getElementById('role-title').textContent=d.title;
+    document.getElementById('role-desc').textContent=d.desc;
+    document.getElementById('role-open-btn').setAttribute('href',d.link);
+    document.getElementById('role-frame-title').textContent=d.frameTitle;
+    document.getElementById('role-frame-body').innerHTML=d.html;
+    stage.style.opacity='1';
+  },140);
+}
+document.querySelectorAll('.role-tab').forEach(t=>t.addEventListener('click',()=>renderRoleTab(t.dataset.role)));
+renderRoleTab('dispatcher');
+
+// 6. GSAP & ScrollTrigger Animations
+window.addEventListener('DOMContentLoaded',()=>{
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduced||!window.gsap){
+    document.querySelectorAll('.wb-seg').forEach(el=>el.style.width=el.dataset.w);
+    return;
+  }
+  gsap.registerPlugin(ScrollTrigger);
+
+  // Hero entrance (< 1.2s)
+  gsap.from('.hero-title .line-inner',{y:34,opacity:0,duration:0.65,stagger:0.09,ease:'power3.out'});
+  gsap.from('.hero-sub,.hero-actions',{y:16,opacity:0,duration:0.55,stagger:0.08,delay:0.22,ease:'power2.out'});
+
+  // Capabilities strip sequential reveal
+  gsap.from('.cap-item',{
+    scrollTrigger:{trigger:'.cap-strip',start:'top 86%',once:true},
+    y:12,opacity:0,duration:0.5,stagger:0.09,ease:'power2.out'
+  });
+
+  // Problem path reveal
+  gsap.from('#path-traditional,#path-aarogyamarg',{
+    scrollTrigger:{trigger:'#problem',start:'top 78%',once:true},
+    x:20,opacity:0,duration:0.55,stagger:0.15,ease:'power2.out'
+  });
+
+  // Weight bar fill animation
+  ScrollTrigger.create({
+    trigger:'#weight-bar',start:'top 85%',once:true,
+    onEnter:()=>document.querySelectorAll('.wb-seg').forEach(el=>el.style.width=el.dataset.w)
+  });
+
+  // Scroll-driven emergency journey (4 stages, reversible)
+  const jSteps=document.querySelectorAll('.j-step');
+  const routeMain=document.getElementById('j-route-main');
+  const routeAlt=document.getElementById('j-route-alt');
+  const nearWarn=document.getElementById('j-near-warn');
+  const disruption=document.getElementById('j-disruption');
+  const prealertBadge=document.getElementById('j-prealert-badge');
+  const ambMarker=document.getElementById('j-amb');
+
+  function setJourneyStage(stage){
+    jSteps.forEach(s=>s.classList.toggle('active',Number(s.dataset.stage)===stage));
+    nearWarn.setAttribute('opacity',stage>=2?'1':'0');
+    disruption.setAttribute('opacity',stage===3?'1':'0');
+    routeMain.style.strokeDashoffset=stage>=3?'0':'600';
+    routeMain.setAttribute('opacity',stage===3?'0.25':'1');
+    routeAlt.setAttribute('opacity',stage>=3?'1':'0');
+    prealertBadge.setAttribute('opacity',stage>=4?'1':'0');
+    const coords={1:'translate(88,250)',2:'translate(155,250)',3:'translate(275,250)',4:'translate(382,96)'};
+    ambMarker.setAttribute('transform',coords[stage]||coords[1]);
+  }
+
+  jSteps.forEach(stepEl=>{
+    const stg=Number(stepEl.dataset.stage);
+    ScrollTrigger.create({
+      trigger:stepEl,
+      start:'top 62%',
+      end:'bottom 42%',
+      onEnter:()=>setJourneyStage(stg),
+      onEnterBack:()=>setJourneyStage(stg)
+    });
+  });
+});
+</script>
+
+<!-- 7. THREE.JS ARCHITECTURAL MUMBAI MINIATURE HERO -->
+<script type="module">
+const wrap=document.getElementById('hero-canvas-wrap');
+const fallback=document.getElementById('hero-fallback');
+const readyPill=document.getElementById('hero-ready-pill');
+const motionBtn=document.getElementById('hero-motion-btn');
+const stageEl=document.getElementById('hero-stage');
+
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let userPaused=reducedMotion;
+if(userPaused)motionBtn.textContent='Play';
+
+function supportsWebGL(){
+  try{const c=document.createElement('canvas');return !!(window.WebGLRenderingContext&&(c.getContext('webgl')||c.getContext('experimental-webgl')));}
+  catch(_){return false;}
+}
+
+if(supportsWebGL()){
+  try{
+    const THREE=await import('three');
+    const w=wrap.clientWidth||680,h=wrap.clientHeight||440;
+    const scene=new THREE.Scene();
+
+    const aspect=w/Math.max(1,h);
+    const getFrustum=()=>window.innerWidth<=768?6.6:5.65;
+    let frustum=getFrustum();
+    const camera=new THREE.OrthographicCamera(-frustum*aspect,frustum*aspect,frustum,-frustum,0.1,100);
+    const baseCamPos=new THREE.Vector3(13.6,10.9,13.6);
+    camera.position.copy(baseCamPos).multiplyScalar(1.06);
+    camera.lookAt(0.25,0.4,0.05);
+
+    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+    renderer.setSize(w,h);
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+    fallback.style.display='none';
+
+    // Studio soft architectural daylight
+    scene.add(new THREE.AmbientLight(0xFFFDF9,1.18));
+    scene.add(new THREE.HemisphereLight(0xFFFFFF,0xDCE4EA,0.48));
+    const sun=new THREE.DirectionalLight(0xFFF9EE,1.02);
+    sun.position.set(14,22,10);
+    sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    sun.shadow.camera.left=-12;sun.shadow.camera.right=12;
+    sun.shadow.camera.top=12;sun.shadow.camera.bottom=-12;
+    sun.shadow.bias=-0.0005;
+    scene.add(sun);
+
+    // Coastal bay water along South Mumbai bay & piers fading into #FAF9F6
+    const wCanvas=document.createElement('canvas');
+    wCanvas.width=512;wCanvas.height=512;
+    const wCtx=wCanvas.getContext('2d');
+    const wGrad=wCtx.createRadialGradient(215,295,40,245,275,215);
+    wGrad.addColorStop(0,'rgba(182, 214, 226, 0.92)');
+    wGrad.addColorStop(0.42,'rgba(202, 227, 236, 0.68)');
+    wGrad.addColorStop(0.72,'rgba(226, 239, 244, 0.25)');
+    wGrad.addColorStop(0.9,'rgba(250, 249, 246, 0.0)');
+    wGrad.addColorStop(1,'rgba(250, 249, 246, 0.0)');
+    wCtx.fillStyle=wGrad;
+    wCtx.fillRect(0,0,512,512);
+    // Subtle wave ripple highlights in the cove
+    wCtx.strokeStyle='rgba(255,255,255,0.45)';
+    wCtx.lineWidth=1.8;
+    [90,120].forEach(rad=>{
+      wCtx.beginPath();
+      wCtx.arc(190,305,rad,Math.PI*0.72,Math.PI*1.28);
+      wCtx.stroke();
+    });
+    const waterTex=new THREE.CanvasTexture(wCanvas);
+    waterTex.colorSpace=THREE.SRGBColorSpace;
+    const water=new THREE.Mesh(
+      new THREE.PlaneGeometry(18,17),
+      new THREE.MeshBasicMaterial({map:waterTex,transparent:true,depthWrite:false})
+    );
+    water.rotation.x=-Math.PI/2;water.position.set(-1.1,-0.12,1.1);
+    scene.add(water);
+
+    // Stylized Mumbai coastal peninsula landmass with left Back Bay cove
+    const landShape=new THREE.Shape();
+    landShape.moveTo(-4.4,3.4);
+    landShape.bezierCurveTo(-4.8,2.2,-3.4,1.2,-3.1,0.1);
+    landShape.bezierCurveTo(-2.8,-1.0,-3.9,-2.4,-2.9,-3.8);
+    landShape.bezierCurveTo(-1.5,-5.2,1.4,-5.0,3.8,-3.8);
+    landShape.bezierCurveTo(6.1,-2.6,6.8,-0.5,6.1,1.3);
+    landShape.bezierCurveTo(5.3,2.8,2.9,3.1,0.4,3.1);
+    landShape.bezierCurveTo(-1.6,3.1,-3.2,4.3,-4.4,3.4);
+
+    const landGeo=new THREE.ExtrudeGeometry(landShape,{depth:0.28,bevelEnabled:true,bevelThickness:0.07,bevelSize:0.12,bevelSegments:3});
+    landGeo.rotateX(Math.PI/2);
+    const land=new THREE.Mesh(landGeo,new THREE.MeshStandardMaterial({color:0xF4F2EB,roughness:0.9}));
+    land.position.y=0.10;land.receiveShadow=true;land.castShadow=true;
+    scene.add(land);
+
+    // Architectural window-grid texture for matte scale-model buildings
+    function makeWindowTexture(bgHex,winHex,cols,rows){
+      const c=document.createElement('canvas');c.width=128;c.height=128;
+      const ctx=c.getContext('2d');
+      ctx.fillStyle=bgHex;ctx.fillRect(0,0,128,128);
+      ctx.fillStyle=winHex;
+      const padX=14,padY=14,gapX=9,gapY=10;
+      const bw=(128-padX*2-(cols-1)*gapX)/cols;
+      const bh=(128-padY*2-(rows-1)*gapY)/rows;
+      for(let r=0;r<rows;r++){
+        for(let col=0;col<cols;col++){
+          ctx.fillRect(padX+col*(bw+gapX),padY+r*(bh+gapY),bw,bh);
+        }
+      }
+      const tex=new THREE.CanvasTexture(c);
+      tex.colorSpace=THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const bTex=makeWindowTexture('#F2EFE7','#C8C4BA',3,5);
+    const hTex=makeWindowTexture('#FFFFFF','#C4D2DC',5,3);
+
+    // Gateway of India architectural miniature overlooking the waterfront
+    const gw=new THREE.Group();
+    const stoneMat=new THREE.MeshStandardMaterial({color:0xEDE8DC,roughness:0.82});
+    const archDark=new THREE.MeshStandardMaterial({color:0xAEA799,roughness:0.9});
+    const plinth=new THREE.Mesh(new THREE.BoxGeometry(1.95,0.14,0.88),stoneMat);plinth.position.y=0.07;
+    const pierL=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.92,0.48),stoneMat);pierL.position.set(-0.56,0.54,0);
+    const pierR=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.92,0.48),stoneMat);pierR.position.set(0.56,0.54,0);
+    const archVoid=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.68,0.42),archDark);archVoid.position.set(0,0.42,0);
+    const lintel=new THREE.Mesh(new THREE.BoxGeometry(1.74,0.3,0.5),stoneMat);lintel.position.set(0,1.06,0);
+    const dome=new THREE.Mesh(new THREE.SphereGeometry(0.24,14,10,0,Math.PI*2,0,Math.PI/2),stoneMat);dome.position.set(0,1.21,0);
+    [-0.78,0.78].forEach(tx=>{
+      const turret=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.09,0.22,10),stoneMat);
+      turret.position.set(tx,1.3,0);gw.add(turret);
+    });
+    gw.add(plinth,pierL,pierR,archVoid,lintel,dome);
+    gw.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+    gw.position.set(-3.45,0.17,2.8);gw.rotation.y=0.62;
+    scene.add(gw);
+
+    // Waterfront piers & miniature harbor boats sitting inside the left cove water
+    const pierMat=new THREE.MeshStandardMaterial({color:0xE6E2D8,roughness:0.86});
+    const boatMat=new THREE.MeshStandardMaterial({color:0xFFFFFF,roughness:0.45});
+    [[-4.45,3.4],[-4.1,3.95]].forEach(([px,pz])=>{
+      const p=new THREE.Mesh(new THREE.BoxGeometry(0.75,0.08,0.15),pierMat);
+      p.position.set(px,0.02,pz);p.rotation.y=0.58;p.castShadow=true;scene.add(p);
+    });
+    [[-4.85,2.55],[-5.0,3.25]].forEach(([bx,bz],bi)=>{
+      const boat=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.07,0.11),boatMat);
+      boat.position.set(bx,-0.04,bz);boat.rotation.y=0.45+bi*0.3;scene.add(boat);
+    });
+
+    // Architectural city skyline placed cleanly north-west / east without obstructing main foreground corridor
+    const bGeo=new THREE.BoxGeometry(1,1,1);
+    const bRoofMat=new THREE.MeshStandardMaterial({color:0xF8F6F1,roughness:0.85});
+    const bWallMat=new THREE.MeshStandardMaterial({map:bTex,roughness:0.84});
+    const bMats=[bWallMat,bWallMat,bRoofMat,bRoofMat,bWallMat,bWallMat];
+    const blocks=[
+      // Upper-left & mid-back residential/commercial district behind boulevard
+      [-3.15,0.6,0.82,1.15,0.78],[-2.45,-0.55,0.85,1.5,0.82],[-2.65,-2.15,0.92,1.85,0.88],
+      [-1.75,-3.35,0.95,2.2,0.9],[-0.65,-3.85,0.98,2.9,0.95],[0.65,-4.05,0.95,2.5,0.9],
+      [1.85,-3.65,0.9,2.15,0.88],[3.05,-3.05,0.92,1.8,0.86],[4.15,-2.2,0.85,1.45,0.85],
+      [1.35,-2.1,0.82,1.75,0.8],[2.45,-1.6,0.8,1.5,0.78],
+      // Low unobtrusive edge pavilions away from camera-to-ambulance sightline
+      [-1.85,2.65,0.72,0.52,0.62],[4.85,1.35,0.78,0.92,0.72],[5.25,-0.45,0.72,1.05,0.75]
+    ];
+    const cityInst=new THREE.InstancedMesh(bGeo,bMats,blocks.length);
+    cityInst.castShadow=true;cityInst.receiveShadow=true;
+    const dummy=new THREE.Object3D();
+    blocks.forEach(([x,z,sx,sy,sz],i)=>{
+      dummy.position.set(x,0.17+sy/2,z);dummy.scale.set(sx,sy,sz);dummy.updateMatrix();
+      cityInst.setMatrixAt(i,dummy.matrix);
+    });
+    scene.add(cityInst);
+
+    // Tall signature architectural spire tower at top of skyline
+    const spire=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.06,0.85,8),bRoofMat);
+    spire.position.set(-0.65,0.17+2.9+0.42,-3.85);scene.add(spire);
+
+    // Instanced subtle sage trees along avenues
+    const tGeo=new THREE.ConeGeometry(0.14,0.36,8);
+    const tMat=new THREE.MeshStandardMaterial({color:0xB3C7B8,roughness:0.88});
+    const trees=[[-2.85,1.55],[-1.1,2.35],[0.6,2.1],[2.35,1.85],[4.65,2.05],[1.95,-0.45],[-1.75,-1.2],[0.85,-2.95]];
+    const treeInst=new THREE.InstancedMesh(tGeo,tMat,trees.length);
+    trees.forEach(([x,z],i)=>{dummy.position.set(x,0.35,z);dummy.scale.set(1,1,1);dummy.updateMatrix();treeInst.setMatrixAt(i,dummy.matrix);});
+    scene.add(treeInst);
+
+    // Two prominent Hospital buildings clearly separated (left-center rear & primary right destination)
+    function makeHospital(x,z,scale=1,rotY=0){
+      const g=new THREE.Group();
+      const hRoofMat=new THREE.MeshStandardMaterial({color:0xFFFFFF,roughness:0.52});
+      const hWallMat=new THREE.MeshStandardMaterial({map:hTex,roughness:0.58});
+      const body=new THREE.Mesh(new THREE.BoxGeometry(1.95*scale,1.02*scale,1.25*scale),[hWallMat,hWallMat,hRoofMat,hRoofMat,hWallMat,hWallMat]);
+      body.position.y=0.51*scale;body.castShadow=true;body.receiveShadow=true;
+      const parapet=new THREE.Mesh(new THREE.BoxGeometry(2.0*scale,0.08*scale,1.3*scale),new THREE.MeshStandardMaterial({color:0x137F78,roughness:0.45}));
+      parapet.position.y=1.04*scale;
+      const canopy=new THREE.Mesh(new THREE.BoxGeometry(0.95*scale,0.08*scale,0.52*scale),new THREE.MeshStandardMaterial({color:0x137F78,roughness:0.5}));
+      canopy.position.set(0,0.38*scale,0.82*scale);
+      // Roof & front teal + emblem
+      const badgeF=new THREE.Mesh(new THREE.BoxGeometry(0.38*scale,0.38*scale,0.06),new THREE.MeshBasicMaterial({color:0x137F78}));
+      badgeF.position.set(0,0.74*scale,0.63*scale);
+      const cf1=new THREE.Mesh(new THREE.BoxGeometry(0.09*scale,0.24*scale,0.08),new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+      cf1.position.set(0,0.74*scale,0.64*scale);
+      const cf2=new THREE.Mesh(new THREE.BoxGeometry(0.24*scale,0.09*scale,0.08),new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+      cf2.position.set(0,0.74*scale,0.64*scale);
+      const roofSign=new THREE.Mesh(new THREE.BoxGeometry(0.42*scale,0.05,0.42*scale),new THREE.MeshBasicMaterial({color:0x137F78}));
+      roofSign.position.set(0,1.09*scale,0);
+      const cr1=new THREE.Mesh(new THREE.BoxGeometry(0.1*scale,0.06,0.28*scale),new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+      cr1.position.set(0,1.1*scale,0);
+      const cr2=new THREE.Mesh(new THREE.BoxGeometry(0.28*scale,0.06,0.1*scale),new THREE.MeshBasicMaterial({color:0xFFFFFF}));
+      cr2.position.set(0,1.1*scale,0);
+      g.add(body,parapet,canopy,badgeF,cf1,cf2,roofSign,cr1,cr2);
+      g.position.set(x,0.17,z);g.rotation.y=rotY;
+      return g;
+    }
+    scene.add(makeHospital(-0.45,-1.6,0.98,0.16));
+    const destHospital=makeHospital(3.75,-0.15,1.08,-0.14);
+    scene.add(destHospital);
+
+    // Wide unobstructed central boulevard + single crisp primary teal route (built at y=0, placed squarely above land surface y=0.17)
+    const roadPoints=[
+      new THREE.Vector3(-2.8,0,2.2),
+      new THREE.Vector3(-1.35,0,1.65),
+      new THREE.Vector3(0.15,0,1.25),
+      new THREE.Vector3(1.85,0,0.9),
+      new THREE.Vector3(3.4,0,0.55)
+    ];
+    const roadCurve=new THREE.CatmullRomCurve3(roadPoints);
+    const roadCurb=new THREE.Mesh(
+      new THREE.TubeGeometry(roadCurve,64,0.44,8,false),
+      new THREE.MeshStandardMaterial({color:0xFDFCF9,roughness:0.88})
+    );
+    roadCurb.scale.y=0.05;roadCurb.position.y=0.174;
+    scene.add(roadCurb);
+
+    const roadBase=new THREE.Mesh(
+      new THREE.TubeGeometry(roadCurve,64,0.34,8,false),
+      new THREE.MeshStandardMaterial({color:0xDFE5EB,roughness:0.84})
+    );
+    roadBase.scale.y=0.065;roadBase.position.y=0.179;
+    scene.add(roadBase);
+
+    // Secondary connector street behind Hospital A (strictly inside island)
+    const spurCurve=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.35,0,1.2),
+      new THREE.Vector3(-0.45,0,-0.25),
+      new THREE.Vector3(1.8,0,-0.65)
+    ]);
+    const spurRoad=new THREE.Mesh(
+      new THREE.TubeGeometry(spurCurve,32,0.22,8,false),
+      new THREE.MeshStandardMaterial({color:0xE4E9ED,roughness:0.88})
+    );
+    spurRoad.scale.y=0.06;spurRoad.position.y=0.177;
+    scene.add(spurRoad);
+
+    const routeGeo=new THREE.TubeGeometry(roadCurve,84,0.095,8,false);
+    const routeMesh=new THREE.Mesh(routeGeo,new THREE.MeshBasicMaterial({color:0x137F78}));
+    routeMesh.scale.y=0.3;routeMesh.position.y=0.198;
+    scene.add(routeMesh);
+
+    // Crisp miniature white ambulance with red stripe & medical cross (scaled clearly for hero legibility)
+    const amb=new THREE.Group();
+    const whiteMat=new THREE.MeshStandardMaterial({color:0xFFFFFF,roughness:0.28});
+    const glassMat=new THREE.MeshStandardMaterial({color:0x17324D,roughness:0.22});
+    const redMat=new THREE.MeshBasicMaterial({color:0xD84B4B});
+    const wheelMat=new THREE.MeshStandardMaterial({color:0x223240,roughness:0.75});
+
+    const aBody=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.34,0.36),whiteMat);
+    aBody.position.y=0.21;aBody.castShadow=true;
+    const aCab=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.24,0.34),whiteMat);
+    aCab.position.set(0.39,0.15,0);aCab.castShadow=true;
+    const aWindshield=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.14,0.29),glassMat);
+    aWindshield.position.set(0.5,0.21,0);
+    const aStripe=new THREE.Mesh(new THREE.BoxGeometry(0.61,0.055,0.37),redMat);
+    aStripe.position.y=0.13;
+    const aCross1=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.13,0.38),redMat);
+    aCross1.position.set(-0.04,0.26,0);
+    const aCross2=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.05,0.38),redMat);
+    aCross2.position.set(-0.04,0.26,0);
+    const aLight=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.045,0.14),new THREE.MeshBasicMaterial({color:0x2B7DE9}));
+    aLight.position.set(0.35,0.3,0);
+    amb.add(aBody,aCab,aWindshield,aStripe,aCross1,aCross2,aLight);
+    [[-0.17,0.18],[0.29,0.18],[-0.17,-0.18],[0.29,-0.18]].forEach(([wx,wz])=>{
+      const wh=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.045,12),wheelMat);
+      wh.rotation.x=Math.PI/2;wh.position.set(wx,0.07,wz);amb.add(wh);
+    });
+    amb.scale.setScalar(1.22);
+    scene.add(amb);
+
+    // Cursor parallax (desktop only)
+    let pointerX=0,pointerY=0;
+    if(window.matchMedia('(pointer:fine)').matches&&!reducedMotion){
+      stageEl.addEventListener('pointermove',e=>{
+        const r=stageEl.getBoundingClientRect();
+        pointerX=((e.clientX-r.left)/r.width-0.5)*0.6;
+        pointerY=((e.clientY-r.top)/r.height-0.5)*0.4;
+      });
+    }
+
+    // Update floating Hospital ready pill squarely above right-side destination hospital
+    const pillAnchor=new THREE.Vector3(3.85,2.22,-0.15);
+    function updateReadyPill(show){
+      if(!show){readyPill.classList.remove('visible');return;}
+      const proj=pillAnchor.clone().project(camera);
+      const sx=(proj.x*0.5+0.5)*stageEl.clientWidth;
+      const sy=(-proj.y*0.5+0.5)*stageEl.clientHeight;
+      readyPill.style.left=`${sx}px`;
+      readyPill.style.top=`${sy}px`;
+      readyPill.classList.add('visible');
+    }
+
+    let inView=true;
+    const visObs=new IntersectionObserver(entries=>{inView=entries[0].isIntersecting;},{threshold:0.05});
+    visObs.observe(stageEl);
+
+    let progress=0.34,intro=0,rafId=null;
+    function animate(){
+      rafId=requestAnimationFrame(animate);
+      if(!inView)return;
+
+      if(intro<1)intro=Math.min(1,intro+0.025);
+      const ease=1-Math.pow(1-intro,3);
+
+      if(!userPaused){
+        progress=(progress+0.0017)%1;
+      }
+      const pt=roadCurve.getPoint(progress);
+      const tan=roadCurve.getTangent(progress);
+      amb.position.set(pt.x,0.198,pt.z);
+      amb.rotation.y=-Math.atan2(tan.z,tan.x);
+
+      // Gentle entrance + cursor parallax + scroll drift
+      const scrollDrift=Math.min(1,window.scrollY/600)*0.8;
+      const scale=1.06-0.06*ease;
+      camera.position.set(
+        baseCamPos.x*scale+pointerX,
+        baseCamPos.y*scale-pointerY+scrollDrift*0.4,
+        baseCamPos.z*scale-pointerX*0.5
+      );
+      camera.lookAt(0.25,0.4,0.05);
+
+      updateReadyPill(progress>0.08||userPaused);
+      renderer.render(scene,camera);
+    }
+    animate();
+
+    motionBtn.addEventListener('click',()=>{
+      userPaused=!userPaused;
+      motionBtn.textContent=userPaused?'Play':'Pause';
+    });
+
+    window.addEventListener('resize',()=>{
+      const nw=wrap.clientWidth,nh=wrap.clientHeight;
+      if(!nw||!nh)return;
+      frustum=getFrustum();
+      const asp=nw/nh;
+      camera.left=-frustum*asp;camera.right=frustum*asp;camera.top=frustum;camera.bottom=-frustum;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw,nh);
+    });
+
+    window.addEventListener('beforeunload',()=>{
+      if(rafId)cancelAnimationFrame(rafId);
+      renderer.dispose();
+    });
+  }catch(_){fallback.style.display='flex';}
+}
 </script>
 </body>
 </html>

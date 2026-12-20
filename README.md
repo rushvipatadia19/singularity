@@ -1,64 +1,54 @@
-# ArogyaMarg — Golden-Hour Ambulance Routing & Hospital Pre-Alert
+# AarogyaMarg — Smart Ambulance Routing & Hospital Readiness Platform (Mumbai V1)
 
-**The right hospital. The right route. Right now.**
+**The Right Hospital. The Right Route. At the Right Time.**
 
-ArogyaMarg is a real-time emergency decision engine for Mumbai that matches patients to the most clinically suitable reachable hospital (rather than blindly routing to the nearest hospital), dispatches ambulances along live routes, and pushes advance pre-alerts to the receiving ER team.
+> **Hackathon Simulation Notice:** All hospital capacity data, specialist schedules, patient records, ambulance locations, and Mumbai traffic/monsoon states in AarogyaMarg are simulated prototype data. This system is not connected to 108 or live hospital networks.
 
-## Features
+In medical emergencies, taking a patient to the nearest hospital can waste golden-hour minutes if the required ICU bed, ventilator, trauma team, or neurosurgeon is unavailable. **AarogyaMarg** enforces clinical readiness and data freshness as hard eligibility gates before ranking hospitals (`60% Readiness · 30% Travel Time · 10% Distance`), coordinating ambulance dispatch, and sending hospital pre-alerts.
 
-- **3D Interactive Landing Page (`index.html`)**: Three.js Mumbai digital twin with live server status feed and direct quick-launch links into any dashboard or Auto Demo.
-- **Two-Stage Clinical Matching Engine**:
-  - **Stage 1 — Clinical Eligibility**: Validates mandatory resources (`ICU Bed`, `Ventilator`, `Trauma Team`, `Cath Lab`, `CT Scan`, `Blood Bank`, specialists, etc.) and flags feeds older than 30 minutes as `UNVERIFIED`.
-  - **Stage 2 — Weighted Scoring**: Ranks eligible hospitals using `Score = wR·R + wT·T + wD·D` (default `0.6·R + 0.3·T + 0.1·D`) with Monsoon flood-delay adjustments and live weight tuning.
-- **Three Synchronized Dashboards (`arogyamarg.html`)**:
-  - **🚑 Ambulance Terminal**: Emergency intake, map pin drop, OSRM road routing (with urban corridor fallback), live ambulance telemetry, and `MM:SS` ETA countdown.
-  - **📡 Dispatcher Command**: Citywide Leaflet readiness map, searchable hospital list, clickable case routes, manual reassignment, clinical analytics, and event audit log.
-  - **🏥 Hospital ER Feed**: Incoming pre-alerts with resource readiness checklist, `Accept & Prep ER`, `Divert Case` (automatic re-match from ambulance's live position), and live capacity/specialist editor.
-- **Zero-Dependency Backend (`server.py`)**: Python 3 standard-library HTTP server with SQLite persistence (`arogyamarg_state.db`), live ambulance route simulation, and Server-Sent Events (`/api/stream`) for multi-tab synchronization (plus automatic `localStorage` + `BroadcastChannel` offline fallback).
+---
 
-## Quick Start
+## Core Architecture
 
-### Prerequisites
-- Python 3.10+ (tested on Python 3.14, zero external pip packages required)
+- **Public 3D Landing Page (`/`, [index.html](file:///c:/Users/Rushvi/OneDrive/Desktop/A/index.html)):** Interactive Three.js architectural Mumbai hero, GSAP storytelling, read-only matching & monsoon previews.
+- **Role-Based Sign-In (`/login`, [login.html](file:///c:/Users/Rushvi/OneDrive/Desktop/A/login.html)):** Synthetic demo login issuing HMAC-SHA256 `HttpOnly` session cookies for 4 roles:
+  - Emergency Dispatcher
+  - Ambulance Crew
+  - Hospital Administrator (scoped to assigned hospital)
+  - System Administrator (network directory, weights, audit log; patient PII redacted)
+- **Operational App (`/arogyamarg.html`):** Central Dispatcher Dashboard, Emergency Registration & Routing (Leaflet + OSRM with approximate fallback), Hospital Pre-Alerts & Capacity Desk, and Network Administration.
+- **Hardened Python Backend ([server.py](file:///c:/Users/Rushvi/OneDrive/Desktop/A/server.py)):** Zero-dependency Python 3 server + SQLite (`arogyamarg_state.db`) with `BEGIN IMMEDIATE` atomic locking, resource reservations, dynamic `Asia/Kolkata` traffic & UTC data-freshness validation, and role-filtered Server-Sent Events (`/api/stream`).
 
-### Run Locally
+---
 
-```bash
+## Dependencies
+
+- **Backend:** Python 3.10+ standard library (`http.server`, `sqlite3`, `hmac`, `hashlib`, `zoneinfo`, `threading`) — zero pip packages required.
+- **Frontend:** Vanilla HTML/CSS/JS; CDN scripts for Leaflet (`1.9.4`), Three.js / GSAP (landing page), Google Fonts (`Inter`, `IBM Plex Mono`), and optional `router.project-osrm.org` driving routes.
+- **Testing:** Node.js (used by test harness for headless JS-vs-Python matching parity verification).
+
+---
+
+## Running Locally
+
+```powershell
 python server.py
 ```
 
-Or on Windows, double-click `start.bat`.
+Open **http://127.0.0.1:8080/** (or **http://localhost:8080/**) in your browser. Database state persists in `arogyamarg_state.db` (backup stored in `arogyamarg_state.db.bak`).
 
-Then open:
-- **Landing Page:** http://localhost:8080/
-- **Ambulance View:** http://localhost:8080/arogyamarg.html?view=ambulance
-- **Dispatcher View:** http://localhost:8080/arogyamarg.html?view=dispatch
-- **Hospital View:** http://localhost:8080/arogyamarg.html?view=hospital
-- **Auto Demo Mode:** http://localhost:8080/arogyamarg.html?demo=1
+---
 
-## Project Structure
+## Running Tests & Benchmark
 
-```text
-.
-├── index.html        # 3D Three.js Mumbai landing page
-├── arogyamarg.html   # Full prototype UI (Ambulance, Dispatcher, Hospital, Demo Mode)
-├── server.py         # Python HTTP + REST API + SQLite + SSE backend
-├── start.bat         # Windows one-click server & browser launcher
-├── .gitignore
-└── README.md
+All tests run against isolated temporary SQLite databases and do **not** modify saved application data:
+
+```powershell
+# 1. Automated unittest regression suite (matching, freshness, validation, concurrency, security, parity)
+python -m unittest tests.test_aarogyamarg -v
+
+# 2. 192-scenario benchmark & Python/JS parity check
+python tests/benchmark_192.py
 ```
 
-## API Endpoints
-
-- `GET /api/health` — Server health check
-- `GET /api/state` — Full system state snapshot
-- `GET /api/stream` — Server-Sent Events (SSE) live state stream
-- `POST /api/match` — Run two-stage hospital matching
-- `POST /api/emergencies` — Create emergency & evaluate hospitals
-- `POST /api/assignments` — Confirm hospital assignment, dispatch ambulance & send pre-alert
-- `POST /api/prealerts/<id>/accept` — Hospital accepts pre-alert
-- `POST /api/prealerts/<id>/divert` — Hospital diverts case & triggers re-match
-- `POST /api/assignments/<id>/arrive` — Complete patient handover
-- `PATCH /api/hospitals/<id>` — Update hospital capacity, specialists, or staleness
-- `POST /api/weights` — Update normalized `R`, `T`, `D` scoring weights
-- `POST /api/reset` — Reset simulated Mumbai scenario
+See [AUDIT_REPORT.md](file:///c:/Users/Rushvi/OneDrive/Desktop/A/AUDIT_REPORT.md), [API_CONTRACT.md](file:///c:/Users/Rushvi/OneDrive/Desktop/A/API_CONTRACT.md), [TEST_REPORT.md](file:///c:/Users/Rushvi/OneDrive/Desktop/A/TEST_REPORT.md), [CHANGELOG.md](file:///c:/Users/Rushvi/OneDrive/Desktop/A/CHANGELOG.md), and [KNOWN_LIMITATIONS.md](file:///c:/Users/Rushvi/OneDrive/Desktop/A/KNOWN_LIMITATIONS.md) for detailed V1 engineering records.

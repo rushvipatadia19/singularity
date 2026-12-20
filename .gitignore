@@ -8,6 +8,8 @@ arogyamarg_state.db
 arogyamarg_state.db-journal
 arogyamarg_state.db-wal
 arogyamarg_state.db-shm
+arogyamarg_state.db.bak
+*.bak
 
 # Original draft HTML backups
 deepseek_html_*.html
@@ -19,3 +21,4 @@ Thumbs.db
 .idea/
 *.log
 .env
+.env.*
