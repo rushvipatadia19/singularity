@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "buildCommand": "python3 scripts/build_frontend.py",
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/login", "destination": "/login.html" },
+    { "source": "/dashboard", "destination": "/arogyamarg.html?view=dashboard" },
+    { "source": "/emergencies", "destination": "/arogyamarg.html?view=emergency" },
+    { "source": "/matching", "destination": "/arogyamarg.html?view=emergency" },
+    { "source": "/tracking", "destination": "/arogyamarg.html?view=dashboard" },
+    { "source": "/hospitals", "destination": "/arogyamarg.html?view=hospital" },
+    { "source": "/pre-alerts", "destination": "/arogyamarg.html?view=hospital" },
+    { "source": "/analytics", "destination": "/arogyamarg.html?view=admin" }
+  ]
+}

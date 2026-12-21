@@ -6,10 +6,12 @@ All operational endpoints require an authenticated HMAC-SHA256 session (`HttpOnl
 
 | Method & Path | Access | Description | Errors |
 |---|---|---|---|
-| `POST /api/login` | Public | Issues signed session cookie + token for `{role, pass, hospitalId?}`. Demo pin: `demo-2026`. | `400 INVALID_ROLE`, `401 INVALID_CREDENTIALS`, `404 HOSPITAL_NOT_FOUND` |
-| `POST /api/logout` | Public | Clears `am_session` cookie. | — |
-| `GET /api/session` | Authenticated | Returns `{authenticated: true, user: {role, label, name, email, hospitalId, defaultView}}`. | `401 UNAUTHORIZED` |
-| `GET /api/health` | Public | Returns `{ok, service, schemaVersion, time}`. | — |
+| `GET /health`, `GET /api/health` | Public | Returns `{ok, service, schemaVersion, dbEngine, time}` without credentials/secrets. | — |
+| `GET /config.js` | Public | Emits non-sensitive frontend runtime config (`apiBase`, `osrmBase`, `allowDemoLogin`). | — |
+| `POST /api/login` | Public | Rate-limited auth. Issues signed `HttpOnly` cookie (`Secure` under HTTPS) + token for unique `{email, password}` accounts (`users_tbl`) or gated hackathon demo role `{role, pass, hospitalId?}`. | `400 INVALID_ROLE`, `401 INVALID_CREDENTIALS`, `403 DEMO_LOGIN_DISABLED`, `404 HOSPITAL_NOT_FOUND`, `429 RATE_LIMITED` |
+| `POST /api/logout` | Public | Revokes current token `jti` (`revoked_tokens_tbl`) and expires `am_session` cookie. | — |
+| `GET /api/session` | Authenticated | Returns `{authenticated: true, user: {...}}` after signature, expiry, and revocation verification. | `401 UNAUTHORIZED` |
+| `GET/POST /api/users` | `sysadmin` | Lists non-sensitive user accounts or creates/updates accounts with Argon2id/scrypt password hashes. | `401`, `403 USER_ADMIN_FORBIDDEN`, `400 WEAK_PASSWORD` |
 
 ## 2. Permission Matrix
 

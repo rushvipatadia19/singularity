@@ -1,0 +1,4 @@
+# Core runtime requires Python 3.10+ standard library only for local SQLite development.
+# Production PostgreSQL + Argon2id deployment packages:
+psycopg[binary]>=3.2.0,<4.0
+argon2-cffi>=23.1.0,<26.0

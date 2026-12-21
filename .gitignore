@@ -1,9 +1,13 @@
+# Build output (generated during Vercel frontend deploy)
+dist/
+
 # Python cache
 __pycache__/
 *.py[cod]
 *$py.class
 
 # Runtime SQLite database
+*.db
 arogyamarg_state.db
 arogyamarg_state.db-journal
 arogyamarg_state.db-wal
@@ -22,3 +26,4 @@ Thumbs.db
 *.log
 .env
 .env.*
+!.env.example

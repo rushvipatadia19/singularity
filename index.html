@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AarogyaMarg — The right hospital. The right route. At the right time.</title>
 <meta name="description" content="AarogyaMarg helps emergency teams find a hospital that can treat the patient, plan the journey and notify the receiving team before arrival." />
+<script src="/config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
@@ -1094,6 +1095,11 @@ const secObs=new IntersectionObserver(entries=>{
 },{rootMargin:'-35% 0px -55% 0px'});
 navSections.forEach(s=>{if(s)secObs.observe(s);});
 
+function apiUrl(p){
+  const b=(window.__AAROGYAMARG_CONFIG__&&window.__AAROGYAMARG_CONFIG__.apiBase)||'';
+  return b?b.replace(/\/+$/,'')+p:p;
+}
+
 // 2. Interactive Matching Demo (Isolated Read-Only API + Deterministic Mirror)
 const SCENARIOS={
   trauma:{
@@ -1155,9 +1161,12 @@ function renderScenario(key){
   };
 
   if(location.protocol!=='file:'){
-    fetch('/api/match',{
+    const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    const tid=ctrl?setTimeout(()=>ctrl.abort(),3500):null;
+    fetch(apiUrl('/api/match'),{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({lat:sc.lat,lng:sc.lng,resources:sc.keys})
+      body:JSON.stringify({lat:sc.lat,lng:sc.lng,resources:sc.keys}),
+      signal:ctrl?ctrl.signal:undefined
     }).then(r=>r.ok?r.json():null).then(res=>{
       if(!res||!res.recs){drawRows(sc.fallback,false);return;}
       const topElig=res.recs.filter(x=>x.confirmedEligible).slice(0,2);
@@ -1170,7 +1179,7 @@ function renderScenario(key){
         avail:x.availableResources,missing:x.missingResources.length?x.missingResources:(x.verified?[]:['Unverified (>30m)'])
       }));
       drawRows(combined,true);
-    }).catch(()=>drawRows(sc.fallback,false));
+    }).catch(()=>drawRows(sc.fallback,false)).finally(()=>{if(tid)clearTimeout(tid);});
   }else{
     drawRows(sc.fallback,false);
   }
@@ -1225,16 +1234,19 @@ function setMumbaiMode(mode){
   const expEl=document.getElementById('m-explanation');
 
   if(location.protocol!=='file:'){
-    fetch('/api/match',{
+    const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
+    const tid=ctrl?setTimeout(()=>ctrl.abort(),3500):null;
+    fetch(apiUrl('/api/match'),{
       method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({lat:19.1136,lng:72.8697,resources:['icu_bed','er_bed','trauma_team','ventilator','blood_bank'],trafficLevel:cfg.traffic,floodMode:cfg.flood})
+      body:JSON.stringify({lat:19.1136,lng:72.8697,resources:['icu_bed','er_bed','trauma_team','ventilator','blood_bank'],trafficLevel:cfg.traffic,floodMode:cfg.flood}),
+      signal:ctrl?ctrl.signal:undefined
     }).then(r=>r.ok?r.json():null).then(res=>{
       if(!res||!res.recs){etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;return;}
       const best=res.recs.find(x=>x.hospital.id===res.bestId)||res.recs[0];
       etaEl.textContent=`~${best.etaMin} min`;
       destEl.textContent=best.hospital.name.replace(' (SIMULATED)','');
       expEl.textContent=cfg.note+' '+res.explanation;
-    }).catch(()=>{etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;});
+    }).catch(()=>{etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;}).finally(()=>{if(tid)clearTimeout(tid);});
   }else{
     etaEl.textContent=`~${cfg.fallbackEta} min`;destEl.textContent=cfg.dest;expEl.textContent=cfg.note;
   }

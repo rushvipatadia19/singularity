@@ -364,7 +364,14 @@ class AarogyaMargRegressionTests(unittest.TestCase):
         const res = matchHospitalsLocal(19.1136, 72.8697, ['icu_bed','er_bed','trauma_team','ventilator','blood_bank'], false);
         console.log(JSON.stringify({{ bestId: res.bestId, topScore: res.recs[0].score, noEligible: res.noEligible, eligibleIds: res.recs.filter(r=>r.confirmedEligible).map(r=>r.hospital.id) }}));
         """
-        proc = subprocess.run(["node", "-e", js_test_harness], capture_output=True, text=True)
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+            tf.write(js_test_harness)
+            tf_path = tf.name
+        try:
+            proc = subprocess.run(["node", tf_path], capture_output=True, text=True)
+        finally:
+            if os.path.exists(tf_path):
+                os.unlink(tf_path)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         js_out = json.loads(proc.stdout.strip())
 
@@ -378,6 +385,268 @@ class AarogyaMargRegressionTests(unittest.TestCase):
         self.assertEqual(js_out["bestId"], py_out["bestId"])
         self.assertEqual(js_out["eligibleIds"], py_eligible)
         self.assertAlmostEqual(js_out["topScore"], py_out["recs"][0]["score"], places=3)
+
+    # ------------------------------------------------------------------
+    # F. Hosting, Password Hashing, Rate Limiting, Revocation, Reservations & SSE
+    # ------------------------------------------------------------------
+    def test_09_health_and_runtime_config_endpoints(self) -> None:
+        for path in ("/health", "/api/health"):
+            st, body = self.req(path, "GET")
+            self.assertEqual(st, 200)
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["dbEngine"], "sqlite")
+            self.assertNotIn("session_secret", json.dumps(body).lower())
+            self.assertNotIn("password", json.dumps(body).lower())
+
+            head_req = urllib.request.Request(self.base + path, method="HEAD")
+            with urllib.request.urlopen(head_req, timeout=5) as head_resp:
+                self.assertEqual(head_resp.status, 200)
+
+        with urllib.request.urlopen(self.base + "/config.js", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            js_cfg = resp.read().decode("utf-8")
+            self.assertIn("window.__AAROGYAMARG_CONFIG__", js_cfg)
+            self.assertNotIn("demo-2026", js_cfg)
+
+        # Production ephemeral SQLite guard refuses silent non-persistent fallback
+        orig_env = srv.ENV
+        orig_eph = srv.ALLOW_EPHEMERAL_SQLITE
+        try:
+            srv.ENV = "production"
+            srv.ALLOW_EPHEMERAL_SQLITE = False
+            with self.assertRaises(RuntimeError) as ctx:
+                srv.AppStateStore(self.db_path, database_url="")
+            self.assertIn("ephemeral", str(ctx.exception).lower())
+        finally:
+            srv.ENV = orig_env
+            srv.ALLOW_EPHEMERAL_SQLITE = orig_eph
+
+    def test_10_unique_user_password_hashing_rate_limit_and_revocation(self) -> None:
+        # Create unique user via sysadmin /api/users -> verifies scrypt/Argon2id hashing and hospital scoping
+        st, created = self.req(
+            "/api/users",
+            "POST",
+            {
+                "email": "dr.desai@bandra.org",
+                "name": "Dr. Ananya Desai",
+                "role": "hospital",
+                "hospitalId": 2,
+                "password": "StrongPassword!2026",
+            },
+            token=self.sys_tok,
+        )
+        self.assertEqual(st, 201, created)
+        self.assertNotIn("passwordHash", created["user"])
+
+        raw_user = self.store.db.get_user_by_email("dr.desai@bandra.org")
+        self.assertIsNotNone(raw_user)
+        assert raw_user is not None
+        self.assertTrue(raw_user["passwordHash"].startswith(("$argon2", "$scrypt$")))
+        self.assertNotIn("StrongPassword!2026", raw_user["passwordHash"])
+
+        # Login with unique account email + password
+        st, login_ok = self.req(
+            "/api/login",
+            "POST",
+            {"email": "dr.desai@bandra.org", "password": "StrongPassword!2026"},
+        )
+        self.assertEqual(st, 200, login_ok)
+        user_tok = login_ok["token"]
+        self.assertFalse(login_ok["user"]["isDemo"])
+        # Hospital scoping preserved for unique account
+        self.assertEqual(self.req("/api/hospitals/10", "PATCH", {"icuFree": 2}, token=user_tok)[0], 403)
+        self.assertEqual(self.req("/api/hospitals/2", "PATCH", {"icuFree": 3}, token=user_tok)[0], 200)
+
+        # Hospital verification metadata updated reliably
+        h2 = next(h for h in self.req("/api/state", "GET", token=user_tok)[1]["hospitals"] if h["id"] == 2)
+        self.assertEqual(h2["verificationStatus"], "VERIFIED")
+        self.assertEqual(h2["resourceMeta"]["icu_bed"]["verificationStatus"], "VERIFIED")
+
+        # Expired token rejected
+        expired_tok = self.store.issue_session_token("dispatcher", "Test", "t@test.org", ttl_sec=-10)
+        self.assertEqual(self.req("/api/state", "GET", token=expired_tok)[0], 401)
+
+        # Token revocation on /api/logout prevents replay
+        st_lo, _ = self.req("/api/logout", "POST", {}, token=user_tok)
+        self.assertEqual(st_lo, 200)
+        self.assertEqual(self.req("/api/state", "GET", token=user_tok)[0], 401)
+
+        # Rate limiting after repeated invalid credentials
+        srv.LOGIN_RATE_LIMITER.attempts.clear()
+        for _ in range(srv.LOGIN_RATE_LIMIT_MAX):
+            st_bad, _ = self.req("/api/login", "POST", {"email": "dr.desai@bandra.org", "password": "WrongPassword!"})
+            self.assertEqual(st_bad, 401)
+        st_rl, rl_body = self.req("/api/login", "POST", {"email": "dr.desai@bandra.org", "password": "WrongPassword!"})
+        self.assertEqual(st_rl, 429)
+        self.assertEqual(rl_body["code"], "RATE_LIMITED")
+        srv.LOGIN_RATE_LIMITER.attempts.clear()
+
+        # Disabling ALLOW_DEMO_LOGIN blocks demo pin logins
+        orig_demo = srv.ALLOW_DEMO_LOGIN
+        try:
+            srv.ALLOW_DEMO_LOGIN = False
+            st_dis, dis_body = self.req("/api/login", "POST", {"role": "dispatcher", "pass": "demo-2026"})
+            self.assertEqual(st_dis, 403)
+            self.assertEqual(dis_body["code"], "DEMO_LOGIN_DISABLED")
+        finally:
+            srv.ALLOW_DEMO_LOGIN = orig_demo
+
+    def test_11_concurrent_hospital_bed_reservation_and_diversion(self) -> None:
+        # Reduce HOSP-02 free ICU beds to 1, verify two concurrent /accept races allow only 1 reservation
+        st_p, _ = self.req("/api/hospitals/2", "PATCH", {"icuFree": 1}, token=self.hosp2_tok)
+        self.assertEqual(st_p, 200)
+
+        e1 = self.req("/api/emergencies", "POST", {"ambulance": "AMB-01", "lat": 19.0596, "lng": 72.8295, "resources": ["icu_bed", "er_bed"]}, token=self.disp_tok)[1]["emergency"]
+        e2 = self.req("/api/emergencies", "POST", {"ambulance": "AMB-02", "lat": 19.0596, "lng": 72.8295, "resources": ["icu_bed", "er_bed"]}, token=self.disp_tok)[1]["emergency"]
+
+        pa1 = self.req("/api/assignments", "POST", {"emergencyId": e1["id"], "hospitalId": 2, "ambulance": "AMB-01"}, token=self.disp_tok)[1]["prealert"]
+        pa2 = self.req("/api/assignments", "POST", {"emergencyId": e2["id"], "hospitalId": 2, "ambulance": "AMB-02"}, token=self.disp_tok)[1]["prealert"]
+
+        barrier = threading.Barrier(2)
+
+        def race_accept(pa_id: int) -> tuple[int, dict]:
+            barrier.wait()
+            return self.req(f"/api/prealerts/{pa_id}/accept", "POST", {}, token=self.hosp2_tok)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(race_accept, pa1["id"])
+            f2 = pool.submit(race_accept, pa2["id"])
+            statuses = sorted([f1.result()[0], f2.result()[0]])
+        self.assertEqual(statuses, [200, 409])
+
+        st_state, snap = self.req("/api/state", "GET", token=self.hosp2_tok)
+        self.assertEqual(st_state, 200)
+        h2 = next(h for h in snap["hospitals"] if h["id"] == 2)
+        self.assertEqual(h2["icuFree"], 0)
+        self.assertEqual(h2["icuReserved"], 1)
+
+        # Now divert whichever pre-alert was accepted -> reservation releases and redirects to verified backup
+        accepted_pa = next(p for p in snap["prealerts"] if p["hospitalId"] == 2 and p["status"] == "Accepted")
+        st_div, div_res = self.req(f"/api/prealerts/{accepted_pa['id']}/divert", "POST", {"reason": "ICU equipment fault"}, token=self.hosp2_tok)
+        self.assertEqual(st_div, 200, div_res)
+        self.assertTrue(div_res["diverted"])
+        self.assertTrue(div_res["reassigned"])
+        self.assertNotEqual(div_res["assignment"]["hospitalId"], 2)
+        h2_after = next(h for h in div_res["state"]["hospitals"] if h["id"] == 2)
+        self.assertEqual(h2_after["icuReserved"], 0)
+        self.assertEqual(h2_after["icuFree"], 1)
+
+    def test_12_sse_stream_and_osrm_fallback_resilience(self) -> None:
+        # Verify SSE /api/stream emits event: state cleanly for authenticated session
+        req = urllib.request.Request(self.base + "/api/stream", headers={"Authorization": f"Bearer {self.disp_tok}"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn("text/event-stream", resp.headers.get("Content-Type", ""))
+            lines = []
+            for _ in range(4):
+                line = resp.readline().decode("utf-8")
+                lines.append(line)
+                if line.startswith("data: "):
+                    break
+            joined = "".join(lines)
+            self.assertIn("event: state", joined)
+            data_line = next(l for l in lines if l.startswith("data: "))
+            sse_payload = json.loads(data_line[6:])
+            self.assertEqual(len(sse_payload["hospitals"]), 12)
+
+        # Verify getRoadRoute handles OSRM outages with clean curved fallback and cooldown caching
+        html = (ROOT_DIR / "arogyamarg.html").read_text(encoding="utf-8")
+        js_blocks = re.findall(r"<script[^>]*>([\s\S]*?)</script>", html)
+        app_js = js_blocks[-1]
+        fn_block = app_js[app_js.index("function buildCurvedRoute"):app_js.index("function toast")]
+        osrm_test_js = f"""
+        let fetchCalls = 0;
+        const routeCache = new Map();
+        const routeFailCache = new Map();
+        const OSRM_BASE = 'https://offline-osrm.invalid';
+        const state = {{ roadConditions: {{ trafficLevel: 'light', monsoonFlooding: false, roadClosures: [] }} }};
+        function getKolkataHour() {{ return 12; }}
+        function trafficProfile() {{ return {{ mult: 1.0, label: 'Light' }}; }}
+        async function fetch() {{ fetchCalls++; throw new Error('Network unreachable'); }}
+        {fn_block}
+        (async () => {{
+          const r1 = await getRoadRoute(19.1136, 72.8697, 19.0596, 72.8295);
+          const callsAfterFirst = fetchCalls;
+          const r2 = await getRoadRoute(19.1136, 72.8697, 19.0596, 72.8295);
+          console.log(JSON.stringify({{ r1Fallback: r1.isApproximateFallback, r1Source: r1.routeSource, ptsLen: r1.pts.length, callsAfterFirst, callsAfterSecond: fetchCalls, r2Fallback: r2.isApproximateFallback }}));
+        }})();
+        """
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+            tf.write(osrm_test_js)
+            tf_path = tf.name
+        try:
+            proc = subprocess.run(["node", tf_path], capture_output=True, text=True)
+        finally:
+            if os.path.exists(tf_path):
+                os.unlink(tf_path)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = json.loads(proc.stdout.strip())
+        self.assertTrue(out["r1Fallback"])
+        self.assertEqual(out["r1Source"], "FALLBACK_ESTIMATE")
+        self.assertGreaterEqual(out["ptsLen"], 2)
+        self.assertEqual(out["callsAfterFirst"], 2)  # 1 attempt + 1 retry
+        self.assertEqual(out["callsAfterSecond"], 2)  # Cached in cooldown without re-stalling
+
+    def test_13_ambulance_recommendation_and_full_role_lifecycle(self) -> None:
+        # 1) Ambulance capability matching & AUTO selection + unavailable exclusion
+        st_m, m_res = self.req(
+            "/api/match",
+            "POST",
+            {"lat": 19.0178, "lng": 72.8478, "type": "Stroke", "severity": "Critical", "resources": ["icu_bed", "neurosurgeon"]},
+        )
+        self.assertEqual(st_m, 200)
+        amb_rec = m_res["ambulanceRecommendation"]
+        self.assertFalse(amb_rec["noAmbulanceAvailable"])
+        self.assertEqual(amb_rec["bestCode"], "AMB-04")  # Dadar ALS Neuro & Stroke
+
+        # Take AMB-04 Out of Service -> AUTO registration must skip AMB-04 and recommend another available ALS unit
+        st_oos, _ = self.req("/api/ambulances/AMB-04/status", "POST", {"state": "OUT_OF_SERVICE"}, token=self.amb_tok)
+        self.assertEqual(st_oos, 200)
+        st_emg, emg_auto = self.req(
+            "/api/emergencies",
+            "POST",
+            {"ambulance": "AUTO", "lat": 19.0178, "lng": 72.8478, "type": "Stroke", "severity": "Critical", "resources": ["icu_bed", "neurosurgeon"]},
+            token=self.disp_tok,
+        )
+        self.assertEqual(st_emg, 201)
+        self.assertNotEqual(emg_auto["emergency"]["ambulance"], "AMB-04")
+
+        # 2) Dispatch, Crew status progression (EN_ROUTE -> AT_PICKUP -> TRANSPORTING -> arrive -> complete/discharge)
+        er = emg_auto["emergency"]
+        best_hosp_id = er["matchingResult"]["bestId"]
+        assigned_amb = er["ambulance"]
+        asg_res = self.req(
+            "/api/assignments",
+            "POST",
+            {"emergencyId": er["id"], "hospitalId": best_hosp_id, "ambulance": assigned_amb},
+            token=self.disp_tok,
+        )[1]["assignment"]
+
+        # While actively assigned, crew cannot take unit OUT_OF_SERVICE
+        self.assertEqual(self.req(f"/api/ambulances/{assigned_amb}/status", "POST", {"state": "OUT_OF_SERVICE"}, token=self.amb_tok)[0], 409)
+        self.assertEqual(self.req(f"/api/ambulances/{assigned_amb}/status", "POST", {"state": "AT_PICKUP"}, token=self.amb_tok)[0], 200)
+        self.assertEqual(self.req(f"/api/ambulances/{assigned_amb}/status", "POST", {"state": "TRANSPORTING"}, token=self.amb_tok)[0], 200)
+
+        # Hospital accepts pre-alert -> reserves 1 ICU bed, then arrival converts to occupied, discharge restores free pool
+        hosp_tok = self.login("hospital", hospital_id=best_hosp_id)
+        pa_id = self.req("/api/state", "GET", token=hosp_tok)[1]["prealerts"][0]["id"]
+        h_before = next(h for h in self.req("/api/state", "GET", token=hosp_tok)[1]["hospitals"] if h["id"] == best_hosp_id)
+        self.assertEqual(self.req(f"/api/prealerts/{pa_id}/accept", "POST", {}, token=hosp_tok)[0], 200)
+        self.assertEqual(self.req(f"/api/assignments/{asg_res['id']}/arrive", "POST", {}, token=self.amb_tok)[0], 200)
+        st_comp, comp_body = self.req(f"/api/assignments/{asg_res['id']}/complete", "POST", {}, token=hosp_tok)
+        self.assertEqual(st_comp, 200)
+        h_after = next(h for h in comp_body["state"]["hospitals"] if h["id"] == best_hosp_id)
+        self.assertEqual(h_after["icuFree"], h_before["icuFree"])
+
+        # 3) Dispatcher cancel workflow releases ambulance back to AVAILABLE
+        emg2 = self.req("/api/emergencies", "POST", {"ambulance": assigned_amb, "lat": 19.1136, "lng": 72.8697, "resources": ["er_bed"]}, token=self.disp_tok)[1]["emergency"]
+        asg2 = self.req("/api/assignments", "POST", {"emergencyId": emg2["id"], "hospitalId": emg2["matchingResult"]["bestId"], "ambulance": assigned_amb}, token=self.disp_tok)[1]["assignment"]
+        st_can, can_body = self.req(f"/api/assignments/{asg2['id']}/cancel", "POST", {"reason": "False alarm"}, token=self.disp_tok)
+        self.assertEqual(st_can, 200)
+        amb_after = next(a for a in can_body["state"]["ambulances"] if a["code"] == assigned_amb)
+        self.assertEqual(amb_after["state"], "AVAILABLE")
+
+
 
 
 if __name__ == "__main__":

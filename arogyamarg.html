@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AarogyaMarg — Smart Ambulance Routing &amp; Hospital Readiness Platform</title>
+<script src="/config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -478,6 +479,7 @@
               <option value="AMB-02">AMB-02 (Bandra)</option>
               <option value="AMB-03">AMB-03 (Kurla)</option>
               <option value="AMB-04">AMB-04 (Dadar)</option>
+              <option value="AUTO">Auto-recommend best available unit</option>
             </select>
           </div>
         </div>
@@ -562,6 +564,7 @@
       </div>
 
       <div id="active-trip-section" style="display:none;margin-top:16px"></div>
+      <div id="crew-fleet-section" style="margin-top:16px"></div>
 
       <div id="rec-section" style="display:none;margin-top:16px">
         <div class="card">
@@ -569,6 +572,7 @@
             <span>Smart Hospital Matching Results (60% R · 30% T · 10% D)</span>
             <span class="pill pill-blue" id="rec-pubid"></span>
           </div>
+          <div id="rec-amb-summary"></div>
           <div id="rec-explanation"></div>
           <div id="rec-list"></div>
         </div>
@@ -612,6 +616,7 @@
         <span class="pill pill-blue" id="hosp-alerts-count">0 active</span>
       </div>
       <div id="prealerts-list"></div>
+      <div id="hosp-arrived-section" style="margin-top:14px"></div>
     </div>
 
     <div class="card">
@@ -660,6 +665,48 @@
     <div class="card">
       <div class="card-title">System Activity &amp; Audit Log</div>
       <div class="event-log" id="admin-event-log" style="max-height:265px"></div>
+    </div>
+  </div>
+
+  <div id="sysadmin-ops-section" style="display:none;margin-top:18px">
+    <div class="grid2-even">
+      <div class="card">
+        <div class="card-title">
+          <span>Operational Statistics &amp; Fleet Status</span>
+          <span class="pill pill-slate">SYSTEM OVERVIEW</span>
+        </div>
+        <div class="grid3" id="admin-stats-grid" style="margin-bottom:12px"></div>
+        <div style="overflow-x:auto" id="admin-fleet-table"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Policy Config &amp; User Accounts</span>
+          <span class="pill pill-blue">SYSADMIN</span>
+        </div>
+        <div class="grid2-even" style="gap:10px;margin-bottom:10px">
+          <div><label for="cfg-freshness">Freshness Policy (min)</label><input id="cfg-freshness" type="number" min="1" max="1440" value="30" /></div>
+          <div><label for="cfg-ttl">Reservation TTL (sec)</label><input id="cfg-ttl" type="number" min="5" max="7200" value="1200" /></div>
+        </div>
+        <button class="btn-secondary btn-sm" id="btn-save-policy" type="button" style="width:100%;margin-bottom:14px">Update Policy Config</button>
+        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Provisioned User Accounts</div>
+        <div style="overflow-x:auto;margin-bottom:10px" id="admin-users-table"></div>
+        <div class="grid2-even" style="gap:8px">
+          <input id="usr-email" type="text" placeholder="Email (e.g. ops@hospital.org)" />
+          <input id="usr-name" type="text" placeholder="Full name" />
+          <select id="usr-role">
+            <option value="dispatcher">dispatcher</option>
+            <option value="ambulance">ambulance</option>
+            <option value="hospital">hospital</option>
+            <option value="sysadmin">sysadmin</option>
+          </select>
+          <input id="usr-pass" type="text" placeholder="Password (min 8 chars)" />
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+          <input id="usr-hosp" type="number" min="1" value="2" placeholder="Hospital ID (for hospital role)" style="max-width:150px" />
+          <button class="btn-primary btn-sm" id="btn-create-user" type="button" style="flex:1">Create / Update Account</button>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -781,6 +828,12 @@ let ui={
 };
 
 const routeCache=new Map();
+const routeFailCache=new Map();
+const OSRM_BASE=((window.__AAROGYAMARG_CONFIG__&&window.__AAROGYAMARG_CONFIG__.osrmBase)||'https://router.project-osrm.org').replace(/\/+$/,'');
+function apiUrl(p){
+  const b=(window.__AAROGYAMARG_CONFIG__&&window.__AAROGYAMARG_CONFIG__.apiBase)||'';
+  return b?b.replace(/\/+$/,'')+p:p;
+}
 
 function haversineKm(a,b){
   const R=6371,p1=a.lat*Math.PI/180,p2=b.lat*Math.PI/180,dp=(b.lat-a.lat)*Math.PI/180,dl=(b.lng-a.lng)*Math.PI/180;
@@ -863,27 +916,36 @@ async function getRoadRoute(lat1,lng1,lat2,lng2){
   const key=`${lat1.toFixed(4)},${lng1.toFixed(4)}->${lat2.toFixed(4)},${lng2.toFixed(4)}@${condSig}`;
   if(routeCache.has(key))return routeCache.get(key);
   const fallbackPts=buildCurvedRoute(lat1,lng1,lat2,lng2);
-  const fallback={pts:fallbackPts,distKm:null,etaMin:null,isApproximateFallback:true};
-  try{
+  const fallback={pts:fallbackPts,distKm:null,etaMin:null,isApproximateFallback:true,routeSource:'FALLBACK_ESTIMATE'};
+  const failUntil=routeFailCache.get(key)||0;
+  if(Date.now()<failUntil)return fallback;
+
+  const url=`${OSRM_BASE}/route/v1/driving/${lng1},${lat1};${lng2},${lat2}?overview=full&geometries=geojson`;
+  for(let attempt=0;attempt<2;attempt++){
     const ctrl=new AbortController();
     const tId=setTimeout(()=>ctrl.abort(),2200);
-    const url=`https://router.project-osrm.org/route/v1/driving/${lng1},${lat1};${lng2},${lat2}?overview=full&geometries=geojson`;
-    const res=await fetch(url,{signal:ctrl.signal});
-    clearTimeout(tId);
-    if(res.ok){
-      const data=await res.json();
-      if(data.routes&&data.routes[0]){
-        const r=data.routes[0];
-        const pts=r.geometry.coordinates.map(([lng,lat])=>[lat,lng]);
-        if(isValidRoutePts(pts)){
-          const tp=trafficProfile(rc.trafficLevel);
-          const out={pts,distKm:+(r.distance/1000).toFixed(1),etaMin:Math.max(1,Math.round((r.duration/60)*tp.mult)),isApproximateFallback:false};
-          routeCache.set(key,out);
-          return out;
+    try{
+      const res=await fetch(url,{signal:ctrl.signal});
+      if(res.ok){
+        const data=await res.json();
+        if(data.routes&&data.routes[0]){
+          const r=data.routes[0];
+          const pts=r.geometry.coordinates.map(([lng,lat])=>[lat,lng]);
+          if(isValidRoutePts(pts)){
+            const tp=trafficProfile(rc.trafficLevel);
+            const out={pts,distKm:+(r.distance/1000).toFixed(1),etaMin:Math.max(1,Math.round((r.duration/60)*tp.mult)),isApproximateFallback:false,routeSource:'OSRM'};
+            routeCache.set(key,out);
+            return out;
+          }
         }
       }
+    }catch(_){
+    }finally{
+      clearTimeout(tId);
     }
-  }catch(_){}
+    if(attempt===0)await new Promise(r=>setTimeout(r,200));
+  }
+  routeFailCache.set(key,Date.now()+60000);
   return fallback;
 }
 
@@ -1027,9 +1089,9 @@ function addLocalEvent(type,message){
 }
 
 async function apiJson(url,method='GET',body=null){
-  const opts={method,headers:{'Content-Type':'application/json'}};
+  const opts={method,credentials:'include',headers:{'Content-Type':'application/json'}};
   if(body!==null)opts.body=JSON.stringify(body);
-  const res=await fetch(url,opts);
+  const res=await fetch(apiUrl(url),opts);
   const data=await res.json();
   if(!res.ok){
     if(res.status===401&&location.protocol!=='file:'){
@@ -1044,7 +1106,7 @@ async function apiJson(url,method='GET',body=null){
 
 function connectSSE(){
   if(sseSource)sseSource.close();
-  sseSource=new EventSource('/api/stream');
+  sseSource=new EventSource(apiUrl('/api/stream'),{withCredentials:true});
   sseSource.addEventListener('state',ev=>{try{state=JSON.parse(ev.data);renderAll();}catch(_){}});
   sseSource.addEventListener('tick',ev=>{
     try{
@@ -1067,7 +1129,7 @@ async function initBackend(){
   if(location.protocol!=='file:'){
     try{
       const ctrl=new AbortController();setTimeout(()=>ctrl.abort(),1200);
-      const h=await fetch('/api/health',{signal:ctrl.signal});
+      const h=await fetch(apiUrl('/api/health'),{signal:ctrl.signal});
       if(h.ok){
         useServer=true;
         state=await apiJson('/api/state');
@@ -1219,6 +1281,13 @@ function updateAmbulanceBadge(){
   });
   sel.value=currentVal;
   const code=sel.value;
+  if(code==='AUTO'){
+    const availCnt=state.ambulances.filter(a=>a.status==='Available').length;
+    const pill=document.getElementById('emg-amb-pill');
+    pill.className=availCnt?'pill pill-ok':'pill pill-bad';
+    pill.textContent=availCnt?`AUTO (${availCnt} available)`:'No Units Available';
+    return;
+  }
   const amb=state.ambulances.find(a=>a.code===code);
   const pill=document.getElementById('emg-amb-pill');
   if(!amb)return;
@@ -1278,7 +1347,8 @@ async function submitEmergencyAndMatch(){
     }else{
       const id=state.emergencies.length?state.emergencies[state.emergencies.length-1].id+1:1;
       const matching=matchHospitalsLocal(lat,lng,payload.resources,payload.floodMode);
-      er={id,publicId:`EMG-${1041+id}`,...payload,status:matching.noEligible?'Intervention Required':'Requested',createdAt:new Date().toISOString(),matchingResult:matching};
+      const effAmb=(payload.ambulance==='AUTO')?((state.ambulances.find(a=>a.status==='Available')||state.ambulances[0]).code):payload.ambulance;
+      er={id,publicId:`EMG-${1041+id}`,...payload,ambulance:effAmb,status:matching.noEligible?'Intervention Required':'Requested',createdAt:new Date().toISOString(),matchingResult:matching};
       state.emergencies.push(er);
       addLocalEvent('emergency',`${er.publicId} (${er.type}, ${er.severity}) registered in ${er.area}.`);
       saveLocalState();
@@ -1299,6 +1369,29 @@ document.getElementById('btn-submit-emg').onclick=()=>submitEmergencyAndMatch().
 async function renderMatchingResults(er,result,preserveConfirm=false){
   document.getElementById('rec-section').style.display='block';
   document.getElementById('rec-pubid').textContent=`${er.publicId} · ${er.patientId} · ${er.type} (${er.severity})`;
+
+  const ambSummary=document.getElementById('rec-amb-summary');
+  const ambRec=result.ambulanceRecommendation;
+  if(ambSummary){
+    if(ambRec){
+      const canSwitch=ambRec.bestCode&&er.ambulance!==ambRec.bestCode&&er.status==='Requested';
+      ambSummary.innerHTML=`
+        <div class="explain-box ${ambRec.noAmbulanceAvailable?'danger':''}" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div><strong>Ambulance Recommendation:</strong> ${ambRec.explanation} <span style="font-size:11px;color:var(--muted)">(Selected unit on form: ${er.ambulance})</span></div>
+          ${canSwitch?`<button class="btn-secondary btn-sm" id="btn-use-rec-amb" type="button">Use ${ambRec.bestCode}</button>`:''}
+        </div>`;
+      const swBtn=document.getElementById('btn-use-rec-amb');
+      if(swBtn)swBtn.onclick=()=>{
+        er.ambulance=ambRec.bestCode;
+        document.getElementById('f-amb').value=ambRec.bestCode;
+        updateAmbulanceBadge();
+        toast(`Selected recommended ambulance ${ambRec.bestCode}.`,'success',2400);
+        renderMatchingResults(er,result,preserveConfirm);
+      };
+    }else{
+      ambSummary.innerHTML='';
+    }
+  }
 
   const expBox=document.getElementById('rec-explanation');
   expBox.innerHTML=`<div class="explain-box ${result.noEligible?'danger':(result.requiresIntervention?'warn':'')}"><strong>Matching Decision:</strong> ${result.explanation}</div>`;
@@ -1321,6 +1414,7 @@ async function renderMatchingResults(er,result,preserveConfirm=false){
             <span class="rec-name">${rec.hospital.name}</span>
             ${isBest?'<span class="pill pill-ok">Recommended</span>':''}
             <span class="pill ${statusPillClass(rec.hospital.readinessStatus)}">${rec.hospital.readinessStatus}</span>
+            ${rec.hospital.verificationStatus?`<span class="pill ${rec.hospital.verificationStatus==='VERIFIED'?'pill-ok':(rec.hospital.verificationStatus==='SIMULATED'?'pill-slate':'pill-warn')}">${rec.hospital.verificationStatus}</span>`:''}
             ${!rec.verified?'<span class="pill pill-warn">Unverified (&gt;30m)</span>':''}
           </div>
           <div class="rec-meta">${rec.hospital.area} · ${rec.distKm} km · Est. ${rec.etaMin} min · ICU ${rec.hospital.icuFree}/${rec.hospital.icuTotal} · ER ${rec.hospital.erBedsFree}/${rec.hospital.erBedsTotal} · Vent ${rec.hospital.ventFree}/${rec.hospital.ventTotal}</div>
@@ -1419,7 +1513,7 @@ async function selectHospitalForRoute(er,rec,preserveConfirm=false){
   const primary=L.polyline(road.pts,{color:'#0F4C81',weight:5,opacity:0.95,isPrimary:true,dashArray:road.isApproximateFallback?'8 6':null}).addTo(routeLayers);
   routeMap.fitBounds(primary.getBounds().pad(0.24),{animate:true});
 
-  document.getElementById('route-summary-pill').textContent=`${rec.distKm} km · ~${rec.etaMin} min${road.isApproximateFallback?' (Approx. fallback)':''}`;
+  document.getElementById('route-summary-pill').textContent=`${rec.distKm} km · Est. ~${rec.etaMin} min${road.isApproximateFallback?' (Approx. fallback — OSRM unavailable)':' (OSRM est., not guaranteed)'}`;
   document.getElementById('route-factors-note').textContent=rec.routeFactors.join(' · ');
 
   if(preserveConfirm)return;
@@ -1491,21 +1585,26 @@ function renderActiveTripCard(){
   const latestAsg=activeAmb
     ? state.assignments.find(a=>a.id===activeAmb.assignmentId)
     : state.assignments.slice().reverse().find(a=>a.status==='Pre-alerted'||a.status==='Accepted');
-  if(!latestAsg){sec.style.display='none';return;}
+  if(!latestAsg){sec.style.display='none';renderCrewFleetSection();return;}
   const amb=state.ambulances.find(a=>a.assignmentId===latestAsg.id)||state.ambulances.find(a=>a.code===latestAsg.ambulance);
+  const er=state.emergencies.find(e=>e.id===latestAsg.emergencyId);
+  const ambState=amb?(amb.state||'EN_ROUTE'):'EN_ROUTE';
   const pct=amb?Math.round((amb.progress||0)*100):0;
   const countdown=amb&&amb.status==='En Route'?formatCountdown(amb.etaSec):`${latestAsg.etaMin}:00`;
   sec.style.display='block';
   sec.innerHTML=`
     <div class="card" style="border-left:4px solid var(--blue)">
       <div class="card-title">
-        <span>Live Ambulance Telemetry: ${latestAsg.ambulance}</span>
-        <span class="pill ${latestAsg.status==='Accepted'?'pill-ok':'pill-warn'}">${latestAsg.status}</span>
+        <span>Active Assignment &amp; Crew Controls: ${latestAsg.ambulance}</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="pill pill-blue">${ambState}</span>
+          <span class="pill ${latestAsg.status==='Accepted'?'pill-ok':'pill-warn'}">${latestAsg.status}</span>
+        </div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
           <div style="font-weight:700;font-size:14px">${latestAsg.emergencyPublicId} (${latestAsg.patientId}) → ${latestAsg.hospitalName}</div>
-          <div style="font-size:12px;color:var(--muted)">${latestAsg.distKm} km · Score ${Number(latestAsg.score).toFixed(3)} · ${pct}% complete</div>
+          <div style="font-size:12px;color:var(--muted)">${er?`${er.type} (${er.severity}) · Pickup: ${er.area}${er.locationNote?' ('+er.locationNote+')':''}`:`${latestAsg.distKm} km`} · ${pct}% complete</div>
         </div>
         <div style="text-align:right">
           <div class="eta-big">${countdown}</div>
@@ -1513,10 +1612,61 @@ function renderActiveTripCard(){
         </div>
       </div>
       <div class="bar" style="height:6px;margin:10px 0"><div class="bar-fill" style="width:${pct}%;background:var(--green)"></div></div>
-      <div style="display:flex;justify-content:flex-end">
-        <button class="btn-secondary btn-sm" type="button" onclick="markArrived(${latestAsg.id})">Complete Handover</button>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+        ${amb&&ambState==='EN_ROUTE'?`<button class="btn-secondary btn-sm" type="button" onclick="setAmbulanceState('${amb.code}','AT_PICKUP')">Arrived at Pickup</button>`:''}
+        ${amb&&(ambState==='EN_ROUTE'||ambState==='AT_PICKUP')?`<button class="btn-secondary btn-sm" type="button" onclick="setAmbulanceState('${amb.code}','TRANSPORTING')">Transporting Patient</button>`:''}
+        <button class="btn-green btn-sm" type="button" onclick="markArrived(${latestAsg.id})">Complete Handover</button>
       </div>
     </div>`;
+  renderCrewFleetSection();
+}
+
+function renderCrewFleetSection(){
+  const sec=document.getElementById('crew-fleet-section');
+  if(!sec)return;
+  if(ui.role!=='ambulance'&&ui.role!=='dispatcher'){sec.style.display='none';return;}
+  sec.style.display='block';
+  let rows=state.ambulances.map(a=>{
+    const sVal=a.state||(a.status==='Out of Service'?'OUT_OF_SERVICE':(a.status==='En Route'?'EN_ROUTE':'AVAILABLE'));
+    const pillCls=sVal==='AVAILABLE'?'pill-ok':(sVal==='OUT_OF_SERVICE'?'pill-bad':'pill-warn');
+    const actionBtn=sVal==='AVAILABLE'
+      ? `<button class="btn-secondary btn-sm" type="button" onclick="setAmbulanceState('${a.code}','OUT_OF_SERVICE')">Mark Out of Service</button>`
+      : (sVal==='OUT_OF_SERVICE'
+        ? `<button class="btn-green btn-sm" type="button" onclick="setAmbulanceState('${a.code}','AVAILABLE')">Mark Available</button>`
+        : `<span style="font-size:11px;color:var(--muted)">Active assignment #${a.assignmentId}</span>`);
+    return `<tr>
+      <td style="font-family:var(--font-mono);font-weight:700">${a.code}</td>
+      <td>${a.type}<br><span style="font-size:11px;color:var(--muted)">${a.driver} · Base: ${a.baseArea}</span></td>
+      <td><span class="pill ${pillCls}">${sVal}</span></td>
+      <td>${actionBtn}</td>
+    </tr>`;
+  }).join('');
+  sec.innerHTML=`
+    <div class="card">
+      <div class="card-title">
+        <span>Ambulance Fleet Operational Status (SIMULATED)</span>
+        <span class="pill pill-slate">${state.ambulances.filter(a=>a.status==='Available').length}/${state.ambulances.length} Available</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table><thead><tr><th>Unit</th><th>Capability &amp; Crew</th><th>State</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>
+    </div>`;
+}
+
+async function setAmbulanceState(code,targetState){
+  try{
+    if(useServer){
+      state=(await apiJson(`/api/ambulances/${encodeURIComponent(code)}/status`,'POST',{state:targetState})).state;
+    }else{
+      const amb=state.ambulances.find(a=>a.code===code);if(!amb)return;
+      amb.state=targetState;
+      amb.status=targetState==='AVAILABLE'?'Available':(targetState==='OUT_OF_SERVICE'?'Out of Service':'En Route');
+      addLocalEvent('ambulance',`${code} transitioned to ${targetState}.`);
+      saveLocalState();
+    }
+    toast(`${code} status updated to ${targetState}.`,'success');
+    renderAll();
+  }catch(e){toast(e.message||'Unable to update ambulance status','error');}
 }
 
 function updateAmbulanceMapMarker(){
@@ -1627,7 +1777,8 @@ function renderDashboard(){
       const etaTxt=asg?(amb&&amb.status==='En Route'?formatCountdown(amb.etaSec):(asg.status==='Arrived'?'Arrived':asg.etaMin+' min')):'—';
       const st=asg?asg.status:er.status;
       const pCls=st==='Accepted'?'pill-ok':st==='Arrived'?'pill-blue':(st==='Diverted'||st==='Intervention Required')?'pill-bad':'pill-warn';
-      const canReassign=asg&&asg.status!=='Arrived';
+      const canReassign=asg&&asg.status!=='Arrived'&&asg.status!=='Cancelled'&&asg.status!=='Completed';
+      const canCancel=canReassign&&(ui.role==='dispatcher'||ui.role==='sysadmin');
       html+=`<tr class="case-row ${ui.focusedCaseId===er.id?'focused':''}" onclick="focusCaseOnDash(${er.id})">
         <td style="font-family:var(--font-mono);font-weight:600">${er.publicId}<br><span style="font-size:10px;color:var(--muted)">${er.ambulance}</span></td>
         <td>${er.patientId}<br><span style="font-size:11px;color:var(--muted)">${er.patientName||'Anonymous'}</span></td>
@@ -1637,7 +1788,7 @@ function renderDashboard(){
         <td style="font-family:var(--font-mono);color:var(--blue);font-weight:600">${etaTxt}</td>
         <td><span class="pill ${pCls}">${st}</span></td>
         <td onclick="event.stopPropagation()">
-          ${canReassign?`<div style="display:flex;gap:6px"><select aria-label="Reassign ${er.publicId}" onchange="reassignCase(${er.id},this.value)" style="width:auto;min-width:140px;padding:4px 7px;font-size:11px"><option value="">Reassign...</option>${state.hospitals.filter(h=>h.id!==asg.hospitalId).map(h=>`<option value="${h.id}">${h.name} (${h.readinessStatus})</option>`).join('')}</select><button class="btn-secondary btn-sm" type="button" onclick="markArrived(${asg.id})">Arrived</button></div>`:'—'}
+          ${canReassign?`<div style="display:flex;gap:6px;flex-wrap:wrap"><select aria-label="Reassign ${er.publicId}" onchange="reassignCase(${er.id},this.value)" style="width:auto;min-width:140px;padding:4px 7px;font-size:11px"><option value="">Reassign...</option>${state.hospitals.filter(h=>h.id!==asg.hospitalId).map(h=>`<option value="${h.id}">${h.name} (${h.readinessStatus})</option>`).join('')}</select><button class="btn-secondary btn-sm" type="button" onclick="markArrived(${asg.id})">Arrived</button>${canCancel?`<button class="btn-danger btn-sm" type="button" onclick="cancelCase(${asg.id})">Cancel</button>`:''}</div>`:'—'}
         </td>
       </tr>`;
     });
@@ -1693,12 +1844,29 @@ async function reassignCase(emergencyId,hospitalId){
   if(!rec)return;
   try{
     if(!rec.confirmedEligible){
-      toast(`Override required: ${rec.hospital.name} (${rec.missingResources.join(', ')||'Unverified'}).`,'warning',4000);
-      await confirmAssignment(er,rec,true,'Dispatcher manual reassignment from dashboard');
+      const reason=window.prompt(`${rec.hospital.name} is ineligible/unverified (${rec.missingResources.join(', ')||'Unverified'}). Enter authorized dispatcher override reason:`);
+      if(!reason||!reason.trim()){toast('Manual override cancelled.','info');renderDashboard();return;}
+      await confirmAssignment(er,rec,true,reason.trim());
     }else{
       await confirmAssignment(er,rec);
     }
   }catch(e){toast(e.message,'error',5000);renderDashboard();}
+}
+
+async function cancelCase(asgId){
+  try{
+    if(useServer){
+      state=(await apiJson(`/api/assignments/${asgId}/cancel`,'POST',{reason:'Cancelled from dashboard'})).state;
+    }else{
+      const asg=state.assignments.find(a=>a.id===asgId);if(!asg)return;
+      asg.status='Cancelled';
+      const er=state.emergencies.find(e=>e.id===asg.emergencyId);if(er)er.status='Cancelled';
+      const amb=state.ambulances.find(a=>a.assignmentId===asgId);if(amb){amb.status='Available';amb.assignmentId=null;amb.route=[];}
+      addLocalEvent('cancelled',`Assignment #${asgId} cancelled.`);saveLocalState();
+    }
+    toast('Dispatch cancelled and resources released.','info');
+    renderAll();
+  }catch(e){toast(e.message||'Cancel failed','error');}
 }
 
 async function updateRoadConditions(patch){
@@ -1755,15 +1923,25 @@ function renderHospitalModule(){
   const h=state.hospitals.find(x=>x.id===ui.selectedHospitalForEditor)||state.hospitals[0];
   if(!h)return;
 
+  const vStatus=h.verificationStatus||(isUnverified(h)?'UNVERIFIED':(h.dataSource==='SIMULATED_SEED'?'SIMULATED':'VERIFIED'));
+  const vClass=vStatus==='VERIFIED'?'pill-ok':(vStatus==='SIMULATED'?'pill-slate':'pill-warn');
   document.getElementById('hosp-meta-badges').innerHTML=`
     <span class="pill ${statusPillClass(h.readinessStatus)}">${h.readinessStatus}</span>
+    <span class="pill ${vClass}">${vStatus}</span>
     <span class="pill pill-blue">ED: ${h.edStatus}</span>
     <span class="pill pill-slate">Updated ${formatTimestamp(h.lastUpdatedAt)} (${h.staleMin}m ago) · ${h.updatedBy||'Seed'} (${h.dataSource||'SIMULATED'})</span>`;
+  const rMeta=h.resourceMeta||{};
+  const rMetaSummary=['icu_bed','er_bed','ventilator','blood_bank','specialists'].map(k=>{
+    const m=rMeta[k];
+    const lbl=k==='icu_bed'?'ICU':(k==='er_bed'?'ER':(k==='ventilator'?'Vent':(k==='blood_bank'?'Blood':'Specialists')));
+    return m?`${lbl}: ${m.verificationStatus} (${formatTimestamp(m.lastUpdatedAt)})`:`${lbl}: ${vStatus}`;
+  }).join(' · ');
   document.getElementById('hosp-basic-details').innerHTML=`
     <span><strong>ID:</strong> ${h.hospitalCode}</span>
     <span><strong>Address:</strong> ${h.address}</span>
     <span><strong>Coords:</strong> ${h.lat}, ${h.lng}</span>
-    <span><strong>Contact:</strong> ${h.contact}</span>`;
+    <span><strong>Contact:</strong> ${h.contact}</span>
+    <span style="width:100%;font-size:11px;color:var(--muted)"><strong>Resource Verification:</strong> ${rMetaSummary}</span>`;
 
   // Pre-alerts
   const relevant=state.prealerts.filter(p=>p.hospitalId===h.id&&(p.status==='Pending'||p.status==='Accepted'));
@@ -1812,14 +1990,31 @@ function renderHospitalModule(){
     });
     paList.querySelectorAll('button').forEach(btn=>{
       btn.onclick=async()=>{
-        if(btn.dataset.action==='accept')await acceptPrealert(Number(btn.dataset.pa));
-        else if(btn.dataset.action==='arrive')await markArrived(Number(btn.dataset.asg));
-        else if(btn.dataset.action==='divert'){
-          const pa=state.prealerts.find(p=>p.id===Number(btn.dataset.pa));
-          if(pa)await rejectOrDivertPrealert(pa);
-        }
+        try{
+          if(btn.dataset.action==='accept')await acceptPrealert(Number(btn.dataset.pa));
+          else if(btn.dataset.action==='arrive')await markArrived(Number(btn.dataset.asg));
+          else if(btn.dataset.action==='divert'){
+            const pa=state.prealerts.find(p=>p.id===Number(btn.dataset.pa));
+            if(pa)await rejectOrDivertPrealert(pa);
+          }
+        }catch(e){toast(e.message||'Action failed','error');}
       };
     });
+  }
+
+  // Arrived patients ready for discharge / bed restoration
+  const arrSec=document.getElementById('hosp-arrived-section');
+  if(arrSec){
+    const arrivedAsgs=state.assignments.filter(a=>a.hospitalId===h.id&&a.status==='Arrived');
+    if(!arrivedAsgs.length){
+      arrSec.innerHTML='';
+    }else{
+      arrSec.innerHTML=`<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Completed Handovers (Occupied Capacity)</div>`+
+        arrivedAsgs.slice().reverse().map(a=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 11px;border-radius:8px;background:var(--surface-soft);border:1px solid var(--border);margin-bottom:6px">
+          <div style="font-size:12px"><strong>${a.emergencyPublicId}</strong> (${a.patientId}) · ${a.ambulance} arrived ${formatTimestamp(a.arrivedAt||a.createdAt)}</div>
+          <button class="btn-secondary btn-sm" type="button" onclick="completeDischarge(${a.id})">Discharge / Restore Beds</button>
+        </div>`).join('');
+    }
   }
 
   // Capacity editor
@@ -1886,6 +2081,15 @@ function renderHospitalModule(){
       }catch(e){toast(e.message||'Freshness update failed','error');}
     };
   }
+}
+
+async function completeDischarge(asgId){
+  try{
+    if(useServer){state=(await apiJson(`/api/assignments/${asgId}/complete`,'POST',{})).state;}
+    else{const asg=state.assignments.find(a=>a.id===asgId);if(asg)asg.status='Completed';saveLocalState();}
+    toast('Patient discharged and hospital bed capacity restored.','success');
+    renderAll();
+  }catch(e){toast(e.message||'Discharge failed','error');}
 }
 
 async function acceptPrealert(paId){
@@ -2006,7 +2210,80 @@ function renderAdminModule(){
   tbl.innerHTML=rows.length?html:'<div class="empty">No hospitals match your filter.</div>';
 
   syncWeightsSliders();
+  renderSysadminOps();
 }
+
+let sysUsersCache=[];
+async function loadSysadminUsers(){
+  if(ui.role!=='sysadmin'||!useServer)return;
+  try{
+    const res=await apiJson('/api/users');
+    sysUsersCache=res.users||[];
+    renderSysadminUsersTable();
+  }catch(_){}
+}
+function renderSysadminUsersTable(){
+  const ut=document.getElementById('admin-users-table');if(!ut)return;
+  if(!sysUsersCache.length){
+    ut.innerHTML='<div style="font-size:12px;color:var(--muted);padding:6px 0">No custom institutional accounts provisioned yet (using demo role accounts).</div>';
+    return;
+  }
+  ut.innerHTML='<table><thead><tr><th>Email</th><th>Role</th><th>Scope</th><th>Status</th></tr></thead><tbody>'+
+    sysUsersCache.map(u=>`<tr><td style="font-family:var(--font-mono);font-size:11px">${u.email}</td><td><span class="pill pill-blue">${u.role}</span></td><td>${u.hospitalId?'HOSP #'+u.hospitalId:'Global'}</td><td><span class="pill ${u.isActive?'pill-ok':'pill-bad'}">${u.isActive?'Active':'Inactive'}</span></td></tr>`).join('')+
+    '</tbody></table>';
+}
+function renderSysadminOps(){
+  const sec=document.getElementById('sysadmin-ops-section');if(!sec)return;
+  if(ui.role!=='sysadmin'){sec.style.display='none';return;}
+  sec.style.display='block';
+  const sg=document.getElementById('admin-stats-grid');
+  if(sg){
+    const activeRes=(state.reservations||[]).filter(r=>r.status==='ACTIVE').length;
+    const diverted=(state.assignments||[]).filter(a=>a.status==='Diverted').length;
+    const completed=(state.assignments||[]).filter(a=>a.status==='Arrived'||a.status==='Completed').length;
+    sg.innerHTML=`
+      <div class="kpi-card blue" style="padding:10px 12px"><div class="kpi-val" style="font-size:18px">${state.emergencies.length}</div><div class="kpi-lbl">Total Cases</div></div>
+      <div class="kpi-card green" style="padding:10px 12px"><div class="kpi-val" style="font-size:18px">${completed}</div><div class="kpi-lbl">Arrived / Done</div></div>
+      <div class="kpi-card amber" style="padding:10px 12px"><div class="kpi-val" style="font-size:18px">${diverted} / ${activeRes}</div><div class="kpi-lbl">Diverted / Active Res</div></div>`;
+  }
+  const ft=document.getElementById('admin-fleet-table');
+  if(ft){
+    ft.innerHTML='<table><thead><tr><th>Unit</th><th>Type</th><th>State</th><th>Assignment</th></tr></thead><tbody>'+
+      state.ambulances.map(a=>`<tr><td style="font-family:var(--font-mono);font-weight:700">${a.code}</td><td>${a.type}</td><td><span class="pill ${a.status==='Available'?'pill-ok':(a.status==='Out of Service'?'pill-bad':'pill-warn')}">${a.state||a.status}</span></td><td>${a.assignmentId?'#'+a.assignmentId:'—'}</td></tr>`).join('')+
+      '</tbody></table>';
+  }
+  const cfgF=document.getElementById('cfg-freshness'),cfgT=document.getElementById('cfg-ttl');
+  if(cfgF&&state.config&&document.activeElement!==cfgF)cfgF.value=state.config.freshnessThresholdMin||30;
+  if(cfgT&&state.config&&document.activeElement!==cfgT)cfgT.value=state.config.reservationTtlSec||1200;
+  renderSysadminUsersTable();
+}
+const savePolBtn=document.getElementById('btn-save-policy');
+if(savePolBtn)savePolBtn.onclick=async()=>{
+  try{
+    const freshnessThresholdMin=Number(document.getElementById('cfg-freshness').value);
+    const reservationTtlSec=Number(document.getElementById('cfg-ttl').value);
+    if(useServer){state=(await apiJson('/api/config','POST',{freshnessThresholdMin,reservationTtlSec})).state;}
+    else{state.config={freshnessThresholdMin,reservationTtlSec};saveLocalState();}
+    toast('System policy config updated.','success');renderAll();
+  }catch(e){toast(e.message||'Config update failed','error');}
+};
+const createUserBtn=document.getElementById('btn-create-user');
+if(createUserBtn)createUserBtn.onclick=async()=>{
+  try{
+    const payload={
+      email:document.getElementById('usr-email').value.trim(),
+      name:document.getElementById('usr-name').value.trim(),
+      role:document.getElementById('usr-role').value,
+      password:document.getElementById('usr-pass').value,
+      hospitalId:Number(document.getElementById('usr-hosp').value)||2
+    };
+    if(!useServer){toast('Account provisioning requires live backend server.','warning');return;}
+    await apiJson('/api/users','POST',payload);
+    document.getElementById('usr-pass').value='';
+    toast(`Provisioned account ${payload.email} (${payload.role}).`,'success');
+    await loadSysadminUsers();
+  }catch(e){toast(e.message||'User creation failed','error');}
+};
 
 function openHospitalEditor(hospId){
   ui.selectedHospitalForEditor=hospId;
@@ -2104,8 +2381,11 @@ function applyRolePermissions(role){
   const adminTab=document.getElementById('tab-admin');
   const allowAdmin=(role==='sysadmin'||role==='dispatcher');
   if(adminTab)adminTab.style.display=allowAdmin?'inline-flex':'none';
+  const resetBtn=document.getElementById('btn-reset');
+  if(resetBtn)resetBtn.style.display=allowAdmin?'inline-flex':'none';
   const weightsCard=document.getElementById('btn-apply-weights')?.closest('.card');
   if(weightsCard)weightsCard.style.display=(role==='sysadmin')?'block':'none';
+  if(role==='sysadmin')loadSysadminUsers();
 }
 
 function switchView(viewName){
@@ -2152,26 +2432,28 @@ document.getElementById('role-switcher').addEventListener('change',async e=>{
 });
 
 document.getElementById('btn-reset').onclick=async()=>{
-  if(useServer){state=await apiJson('/api/reset','POST',{});}
-  else{
-    state={
-      hospitals:structuredClone(DEFAULT_HOSPITALS),
-      ambulances:structuredClone(DEFAULT_AMBULANCES),
-      weights:{readiness:0.6,travel:0.3,distance:0.1},
-      roadConditions:{trafficLevel:'auto',monsoonFlooding:false,waterloggingZones:structuredClone(WATERLOGGING_ZONES),roadClosures:structuredClone(DEFAULT_CLOSURES)},
-      emergencies:[],assignments:[],prealerts:[],events:[],alertsSent:0
-    };
-    localStorage.removeItem(LOCAL_STORAGE_KEY);saveLocalState();
-  }
-  ui.currentEmergencyId=null;ui.selectedRec=null;ui.focusedCaseId=null;
-  document.getElementById('rec-section').style.display='none';
-  document.getElementById('confirm-section').style.display='none';
-  if(routeLayers)routeLayers.clearLayers();
-  if(routeMarkers)routeMarkers.clearLayers();
-  setPatientCoords(19.1136,72.8697,'Andheri');
-  routeMap.setView([19.1136,72.8697],12);
-  renderAll();
-  toast('Simulated Mumbai dataset reset.','info');
+  try{
+    if(useServer){state=await apiJson('/api/reset','POST',{});}
+    else{
+      state={
+        hospitals:structuredClone(DEFAULT_HOSPITALS),
+        ambulances:structuredClone(DEFAULT_AMBULANCES),
+        weights:{readiness:0.6,travel:0.3,distance:0.1},
+        roadConditions:{trafficLevel:'auto',monsoonFlooding:false,waterloggingZones:structuredClone(WATERLOGGING_ZONES),roadClosures:structuredClone(DEFAULT_CLOSURES)},
+        emergencies:[],assignments:[],prealerts:[],events:[],alertsSent:0
+      };
+      localStorage.removeItem(LOCAL_STORAGE_KEY);saveLocalState();
+    }
+    ui.currentEmergencyId=null;ui.selectedRec=null;ui.focusedCaseId=null;
+    document.getElementById('rec-section').style.display='none';
+    document.getElementById('confirm-section').style.display='none';
+    if(routeLayers)routeLayers.clearLayers();
+    if(routeMarkers)routeMarkers.clearLayers();
+    setPatientCoords(19.1136,72.8697,'Andheri');
+    routeMap.setView([19.1136,72.8697],12);
+    renderAll();
+    toast('Simulated Mumbai dataset reset.','info');
+  }catch(e){toast(e.message||'Reset failed','error');}
 };
 
 // GUIDED 8-STEP DEMO WALKTHROUGH
@@ -2303,7 +2585,7 @@ const logoutBtn=document.getElementById('btn-logout');
 if(logoutBtn){
   logoutBtn.addEventListener('click',async e=>{
     e.preventDefault();
-    try{await fetch('/api/logout',{method:'POST'});}catch(_){}
+    try{await fetch(apiUrl('/api/logout'),{method:'POST',credentials:'include'});}catch(_){}
     try{sessionStorage.removeItem('aarogyamarg_role');}catch(_){}
     window.location.href='/login';
   });
@@ -2317,12 +2599,12 @@ window.addEventListener('DOMContentLoaded',async()=>{
 
   if(location.protocol!=='file:'){
     try{
-      const sRes=await fetch('/api/session');
+      const sRes=await fetch(apiUrl('/api/session'),{credentials:'include'});
       if(sRes.ok){
         const sData=await sRes.json();
         authedUser=sData.user;
       }else if(isDemo){
-        const lRes=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'dispatcher',pass:'demo-2026'})});
+        const lRes=await fetch(apiUrl('/api/login'),{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'dispatcher',pass:'demo-2026'})});
         if(lRes.ok){authedUser=(await lRes.json()).user;}
       }
     }catch(_){}

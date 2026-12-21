@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Sign In | AarogyaMarg Emergency Healthcare Coordination</title>
+<script src="/config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -186,7 +187,7 @@
 
     <form id="login-form">
       <div class="field">
-        <label for="login-email">Demo Account</label>
+        <label for="login-email" id="lbl-login-email">Demo Account</label>
         <input id="login-email" type="email" value="dispatcher.mumbai@aarogyamarg.demo" readonly />
       </div>
       <div class="field" id="hosp-assign-wrap" style="display:none">
@@ -199,7 +200,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="login-pass">Demo Access Pin</label>
+        <label for="login-pass" id="lbl-login-pass">Demo Access Pin</label>
         <input id="login-pass" type="password" value="demo-2026" readonly />
       </div>
 
@@ -209,7 +210,13 @@
       </button>
     </form>
 
-    <a href="/arogyamarg.html?role=dispatcher&amp;demo=1" class="btn-demo">
+    <div id="login-error" role="alert" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;background:#FDF1F1;border:1px solid #F5C2BF;color:#991B1B;font-size:12.5px;font-weight:600"></div>
+
+    <button type="button" id="btn-toggle-auth-mode" style="width:100%;margin-top:10px;padding:8px 12px;background:transparent;border:none;color:var(--teal);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline">
+      Or sign in with institutional email &amp; password
+    </button>
+
+    <a href="/arogyamarg.html?role=dispatcher&amp;demo=1" class="btn-demo" id="btn-guided-demo">
       Launch Guided Prototype Walkthrough
     </a>
 
@@ -225,6 +232,12 @@
 </footer>
 
 <script>
+function apiUrl(p){
+  const b=(window.__AAROGYAMARG_CONFIG__&&window.__AAROGYAMARG_CONFIG__.apiBase)||'';
+  return b?b.replace(/\/+$/,'')+p:p;
+}
+const ALLOW_DEMO=!(window.__AAROGYAMARG_CONFIG__&&window.__AAROGYAMARG_CONFIG__.allowDemoLogin===false);
+
 const ROLES={
   dispatcher:{label:'Emergency Dispatcher',email:'dispatcher.mumbai@aarogyamarg.demo',name:'Meera Deshmukh',view:'dashboard'},
   ambulance:{label:'Ambulance Crew',email:'crew.amb01@aarogyamarg.demo',name:'Ramesh Sawant',view:'emergency'},
@@ -233,10 +246,50 @@ const ROLES={
 };
 
 let selectedRole='dispatcher';
+let useAccountMode=!ALLOW_DEMO;
+const roleGrid=document.querySelector('.role-grid');
 const roleBtns=document.querySelectorAll('.role-btn');
 const emailInput=document.getElementById('login-email');
+const passInput=document.getElementById('login-pass');
 const btnSignin=document.getElementById('btn-signin');
 const hospWrap=document.getElementById('hosp-assign-wrap');
+const errBox=document.getElementById('login-error');
+const modeToggleBtn=document.getElementById('btn-toggle-auth-mode');
+const guidedDemoBtn=document.getElementById('btn-guided-demo');
+
+function applyAuthMode(){
+  if(errBox)errBox.style.display='none';
+  if(useAccountMode){
+    roleGrid.style.display='none';
+    hospWrap.style.display='none';
+    document.getElementById('lbl-login-email').textContent='Account Email';
+    document.getElementById('lbl-login-pass').textContent='Password';
+    emailInput.readOnly=false;emailInput.value='';emailInput.placeholder='ops.admin@hospital.org';
+    passInput.readOnly=false;passInput.value='';passInput.placeholder='Enter account password';
+    btnSignin.childNodes[0].textContent='Sign in with Account ';
+    if(!ALLOW_DEMO){
+      if(modeToggleBtn)modeToggleBtn.style.display='none';
+      if(guidedDemoBtn)guidedDemoBtn.style.display='none';
+    }else if(modeToggleBtn){
+      modeToggleBtn.textContent='Back to Hackathon Demo Role Selector';
+    }
+  }else{
+    roleGrid.style.display='grid';
+    document.getElementById('lbl-login-email').textContent='Demo Account';
+    document.getElementById('lbl-login-pass').textContent='Demo Access Pin';
+    emailInput.readOnly=true;
+    passInput.readOnly=true;passInput.value='demo-2026';
+    selectRole(selectedRole);
+    if(modeToggleBtn)modeToggleBtn.textContent='Or sign in with institutional email & password';
+  }
+}
+
+if(modeToggleBtn){
+  modeToggleBtn.addEventListener('click',()=>{
+    useAccountMode=!useAccountMode;
+    applyAuthMode();
+  });
+}
 
 function selectRole(role){
   selectedRole=role;
@@ -255,30 +308,37 @@ roleBtns.forEach(b=>b.addEventListener('click',()=>selectRole(b.dataset.role)));
 const params=new URLSearchParams(location.search);
 const nextView=params.get('next');
 if(params.get('role')&&ROLES[params.get('role')])selectRole(params.get('role'));
+applyAuthMode();
 
 document.getElementById('login-form').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(errBox)errBox.style.display='none';
   const info=ROLES[selectedRole];
   const hospId=Number(document.getElementById('login-hospital').value)||2;
-  const pass=document.getElementById('login-pass').value||'demo-2026';
+  const payload=useAccountMode
+    ? {email:emailInput.value.trim(),password:passInput.value}
+    : {role:selectedRole,hospitalId:hospId,pass:passInput.value||'demo-2026'};
   btnSignin.disabled=true;
   try{
-    const res=await fetch('/api/login',{
+    const res=await fetch(apiUrl('/api/login'),{
       method:'POST',
+      credentials:'include',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role:selectedRole,hospitalId:hospId,pass})
+      body:JSON.stringify(payload)
     });
     const data=await res.json();
     if(!res.ok)throw new Error(data.error||'Sign in failed');
     const u=data.user||{role:selectedRole,label:info.label,name:info.name,hospitalId:selectedRole==='hospital'?hospId:null};
-    try{sessionStorage.setItem('aarogyamarg_role',JSON.stringify({role:u.role,label:u.label,userName:u.name,hospitalId:u.hospitalId}));}catch(_){}
+    const roleMeta=ROLES[u.role]||info;
+    try{sessionStorage.setItem('aarogyamarg_role',JSON.stringify({role:u.role,label:u.label||roleMeta.label,userName:u.name,hospitalId:u.hospitalId}));}catch(_){}
     const targetView=(nextView&&['dashboard','emergency','hospital','admin'].includes(nextView))
-      ? (nextView==='admin'&&u.role!=='sysadmin'&&u.role!=='dispatcher'?info.view:nextView)
-      : info.view;
+      ? (nextView==='admin'&&u.role!=='sysadmin'&&u.role!=='dispatcher'?roleMeta.view:nextView)
+      : roleMeta.view;
     const extra=u.role==='hospital'&&u.hospitalId?`&hosp=${u.hospitalId}`:'';
     window.location.href=`/arogyamarg.html?view=${targetView}${extra}`;
   }catch(err){
-    alert(err.message||'Unable to reach AarogyaMarg server.');
+    if(errBox){errBox.textContent=err.message||'Unable to reach AarogyaMarg server.';errBox.style.display='block';}
+    else alert(err.message||'Unable to reach AarogyaMarg server.');
   }finally{
     btnSignin.disabled=false;
   }

@@ -41,12 +41,54 @@ try:
 except Exception:
     IST_TZ = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
+from db_adapter import BaseDbAdapter, create_db_adapter
+
 ROOT_DIR = Path(__file__).resolve().parent
-DB_PATH = ROOT_DIR / "arogyamarg_state.db"
+
+
+def _load_local_dotenv() -> None:
+    """Populate environment variables from local .env if present (never overrides host env)."""
+    env_file = ROOT_DIR / ".env"
+    if not env_file.is_file():
+        return
+    try:
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+                val = val[1:-1]
+            if key:
+                os.environ.setdefault(key, val)
+    except Exception:
+        pass
+
+
+_load_local_dotenv()
+
+DB_PATH = Path(os.environ["SQLITE_DB_PATH"]).expanduser() if os.environ.get("SQLITE_DB_PATH", "").strip() else (ROOT_DIR / "arogyamarg_state.db")
+HOST = os.environ.get("HOST", "0.0.0.0").strip() or "0.0.0.0"
 PORT = int(os.environ.get("PORT", "8080"))
-SCHEMA_VERSION = 4
+ENV = os.environ.get("ENV", "development").strip().lower()
+ALLOW_EPHEMERAL_SQLITE = os.environ.get("ALLOW_EPHEMERAL_SQLITE", "false").strip().lower() in {"1", "true", "yes", "on"}
+SCHEMA_VERSION = 5
 DEFAULT_FRESHNESS_THRESHOLD_MIN = 30
 DEFAULT_RESERVATION_TTL_SEC = 1200
+SESSION_TTL_SEC = max(300, int(os.environ.get("SESSION_TTL_SEC", "86400")))
+LOGIN_RATE_LIMIT_MAX = max(3, int(os.environ.get("LOGIN_RATE_LIMIT_MAX", "12")))
+LOGIN_RATE_LIMIT_WINDOW_SEC = max(10, int(os.environ.get("LOGIN_RATE_LIMIT_WINDOW_SEC", "60")))
+ALLOW_DEMO_LOGIN = os.environ.get("ALLOW_DEMO_LOGIN", "false" if ENV == "production" else "true").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+DEMO_ACCESS_PIN = os.environ.get("DEMO_ACCESS_PIN", "demo-2026")
+CORS_ALLOWED_ORIGINS = {o.strip().rstrip("/") for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()}
+OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org").strip().rstrip("/")
 
 FLOOD_PRONE_AREAS = {"Andheri", "Sion", "Kurla", "Dadar", "Ghatkopar"}
 
@@ -138,7 +180,6 @@ DEMO_ACCOUNTS: dict[str, dict[str, Any]] = {
         "name": "Meera Deshmukh",
         "email": "dispatcher.mumbai@aarogyamarg.demo",
         "defaultView": "dashboard",
-        "pin": "demo-2026",
     },
     "ambulance": {
         "role": "ambulance",
@@ -146,7 +187,6 @@ DEMO_ACCOUNTS: dict[str, dict[str, Any]] = {
         "name": "Ramesh Sawant",
         "email": "crew.amb01@aarogyamarg.demo",
         "defaultView": "emergency",
-        "pin": "demo-2026",
     },
     "hospital": {
         "role": "hospital",
@@ -154,7 +194,6 @@ DEMO_ACCOUNTS: dict[str, dict[str, Any]] = {
         "name": "Dr. Kavita Kulkarni",
         "email": "admin.hospital@aarogyamarg.demo",
         "defaultView": "hospital",
-        "pin": "demo-2026",
     },
     "sysadmin": {
         "role": "sysadmin",
@@ -162,11 +201,97 @@ DEMO_ACCOUNTS: dict[str, dict[str, Any]] = {
         "name": "Platform Ops Admin",
         "email": "sysadmin@aarogyamarg.demo",
         "defaultView": "admin",
-        "pin": "demo-2026",
     },
 }
 
 ALLOWED_STATIC_FILES = {"index.html", "login.html", "arogyamarg.html", "favicon.ico"}
+
+
+def hash_password(password: str) -> str:
+    """Hash user passwords with Argon2id when argon2-cffi is installed, else stdlib scrypt."""
+    if not isinstance(password, str) or len(password) < 8:
+        raise BadRequestError("Password must be at least 8 characters.", "WEAK_PASSWORD")
+    try:
+        from argon2 import PasswordHasher  # type: ignore
+
+        return PasswordHasher().hash(password)
+    except ImportError:
+        salt = secrets.token_bytes(16)
+        n, r, p = 16384, 8, 1
+        dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=32)
+        salt_b64 = base64.urlsafe_b64encode(salt).decode("ascii").rstrip("=")
+        dk_b64 = base64.urlsafe_b64encode(dk).decode("ascii").rstrip("=")
+        return f"$scrypt$n={n},r={r},p={p}${salt_b64}${dk_b64}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    """Verify user password against Argon2id, bcrypt, or stdlib scrypt hashes."""
+    if not password or not stored_hash:
+        return False
+    try:
+        if stored_hash.startswith("$argon2"):
+            from argon2 import PasswordHasher  # type: ignore
+
+            return bool(PasswordHasher().verify(stored_hash, password))
+        if stored_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            import bcrypt  # type: ignore
+
+            return bool(bcrypt.checkpw(password.encode("utf-8"), stored_hash.encode("utf-8")))
+        if stored_hash.startswith("$scrypt$"):
+            parts = stored_hash.split("$")
+            if len(parts) != 5:
+                return False
+            params = dict(item.split("=", 1) for item in parts[2].split(","))
+            n = int(params["n"])
+            r = int(params["r"])
+            p = int(params["p"])
+            salt = base64.urlsafe_b64decode(parts[3] + "=" * (-len(parts[3]) % 4))
+            expected = base64.urlsafe_b64decode(parts[4] + "=" * (-len(parts[4]) % 4))
+            actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=len(expected))
+            return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+    return False
+
+
+class LoginRateLimiter:
+    """Sliding-window in-memory rate limiter for authentication attempts."""
+
+    def __init__(self, max_attempts: int = LOGIN_RATE_LIMIT_MAX, window_sec: int = LOGIN_RATE_LIMIT_WINDOW_SEC) -> None:
+        self.max_attempts = max_attempts
+        self.window_sec = window_sec
+        self.lock = threading.Lock()
+        self.attempts: dict[str, list[float]] = {}
+
+    def check(self, key: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self.lock:
+            recent = [t for t in self.attempts.get(key, []) if t > cutoff]
+            self.attempts[key] = recent
+            if len(recent) >= self.max_attempts:
+                retry_after = max(1, int(math.ceil(self.window_sec - (now - recent[0]))))
+                raise ApiError(
+                    "Too many failed authentication attempts. Please wait before trying again.",
+                    status=429,
+                    code="RATE_LIMITED",
+                    details={"retryAfterSec": retry_after},
+                )
+
+    def record_failure(self, key: str) -> None:
+        now = time.monotonic()
+        cutoff = now - self.window_sec
+        with self.lock:
+            recent = [t for t in self.attempts.get(key, []) if t > cutoff]
+            recent.append(now)
+            self.attempts[key] = recent
+
+    def reset(self, key: str) -> None:
+        with self.lock:
+            self.attempts.pop(key, None)
+
+
+LOGIN_RATE_LIMITER = LoginRateLimiter()
 
 DATA_SOURCES = {
     "SIMULATED_SEED",
@@ -283,6 +408,38 @@ def sync_hospital_capacity_fields(h: dict[str, Any]) -> None:
         h[occ_k] = occupied
         h[free_k] = free
     h["bloodUnits"] = max(0, int(h.get("bloodUnits", 0)))
+
+
+def compute_verification_status(h: dict[str, Any], stale_min: int, threshold_min: int = DEFAULT_FRESHNESS_THRESHOLD_MIN) -> str:
+    """Distinguish VERIFIED, SIMULATED, STALE, and UNVERIFIED readiness explicitly."""
+    if compute_stale_min(h) == 9999 or h.get("readinessStatus") == "Unverified":
+        return "UNVERIFIED"
+    if stale_min > threshold_min:
+        return "STALE"
+    if h.get("dataSource") == "SIMULATED_SEED":
+        return "SIMULATED"
+    return "VERIFIED"
+
+
+def build_resource_meta(
+    updated_at: str,
+    updated_by: str,
+    data_source: str,
+    verification_status: str,
+    existing: dict[str, Any] | None = None,
+    only_keys: set[str] | None = None,
+) -> dict[str, Any]:
+    meta = copy.deepcopy(existing) if isinstance(existing, dict) else {}
+    entry = {
+        "lastUpdatedAt": updated_at,
+        "updatedBy": updated_by,
+        "dataSource": data_source,
+        "verificationStatus": verification_status,
+    }
+    for res_key in ("icu_bed", "er_bed", "ventilator", "blood_bank", "specialists"):
+        if only_keys is None or res_key in only_keys or res_key not in meta:
+            meta[res_key] = copy.deepcopy(entry)
+    return meta
 
 
 def make_initial_hospitals() -> list[dict[str, Any]]:
@@ -559,6 +716,9 @@ def make_initial_hospitals() -> list[dict[str, Any]]:
         h["lastUpdatedAt"] = utc_now_iso(h["staleMin"])
         h["updatedBy"] = "System Seed"
         h["dataSource"] = "SIMULATED_SEED"
+        vstat = compute_verification_status(h, h["staleMin"], DEFAULT_FRESHNESS_THRESHOLD_MIN)
+        h["verificationStatus"] = vstat
+        h["resourceMeta"] = build_resource_meta(h["lastUpdatedAt"], h["updatedBy"], h["dataSource"], vstat)
         sync_hospital_capacity_fields(h)
     return raw
 
@@ -726,6 +886,111 @@ def interpolate_route(route: list[list[float]], progress: float) -> tuple[float,
     lat = route[idx][0] + (route[idx + 1][0] - route[idx][0]) * frac
     lng = route[idx][1] + (route[idx + 1][1] - route[idx][1]) * frac
     return round(lat, 6), round(lng, 6)
+
+
+def recommend_ambulances(
+    ambulances: list[dict[str, Any]],
+    origin_lat: float,
+    origin_lng: float,
+    er_type: str = "Major trauma",
+    severity: str = "Critical",
+    road_conditions: dict[str, Any] | None = None,
+    flood_override: bool | None = None,
+) -> dict[str, Any]:
+    """Evaluate ambulances by availability, capability vs emergency type, priority, distance, and ETA."""
+    rc = road_conditions or {}
+    t_mult, t_label = traffic_multiplier(rc.get("trafficLevel", "auto"))
+    monsoon_on = bool(rc.get("monsoonFlooding", False)) if flood_override is None else bool(flood_override)
+    closures = [c for c in rc.get("roadClosures", []) if c.get("active")]
+    cap_weight = 0.45 if severity == "Critical" else (0.35 if severity == "Serious" else 0.20)
+
+    def capability_score(amb_type: str) -> tuple[float, str]:
+        t = amb_type.lower()
+        is_als = "als" in t
+        if er_type in {"Cardiac arrest", "Heart attack"}:
+            if "cardiac" in t:
+                return 1.0, "ALS Cardiac capability match"
+            return (0.78, "ALS life-support capability") if is_als else (0.45, "BLS unit (ALS Cardiac preferred)")
+        if er_type == "Stroke":
+            if "neuro" in t or "stroke" in t:
+                return 1.0, "ALS Neuro & Stroke capability match"
+            return (0.78, "ALS life-support capability") if is_als else (0.45, "BLS unit (ALS Neuro preferred)")
+        if er_type in {"Major trauma", "Road accident"}:
+            if "trauma" in t:
+                return 1.0, "ALS Trauma capability match"
+            return (0.78, "ALS life-support capability") if is_als else (0.45, "BLS unit (ALS Trauma preferred)")
+        if er_type == "Obstetric emergency":
+            if "obstetric" in t:
+                return 1.0, "Obstetric unit capability match"
+            return (0.82, "ALS emergency unit") if is_als else (0.70, "Standard BLS support")
+        if er_type == "Respiratory emergency":
+            return (0.95, "ALS airway/ventilatory support") if is_als else (0.55, "BLS unit (ALS preferred)")
+        return (0.95, "ALS emergency support") if is_als else (0.90, "BLS emergency support")
+
+    recs: list[dict[str, Any]] = []
+    for a in sorted(ambulances, key=lambda x: x["code"]):
+        state_val = a.get("state", "AVAILABLE")
+        avail = state_val == "AVAILABLE" and a.get("assignmentId") is None
+        dist_km = road_distance_km(float(a["lat"]), float(a["lng"]), origin_lat, origin_lng)
+        eta_min = max(2, round(((dist_km / 24.0) * 60.0) * t_mult))
+        factors = [t_label]
+        if monsoon_on and a.get("baseArea") in FLOOD_PRONE_AREAS:
+            eta_min = round(eta_min * 1.25) + 4
+            factors.append(f"Monsoon delay in {a.get('baseArea')} (+4m)")
+        for c in closures:
+            if c.get("area") == a.get("baseArea") or haversine_km(float(a["lat"]), float(a["lng"]), c["lat"], c["lng"]) < 3.5:
+                eta_min += int(c.get("delayMin", 5))
+                factors.append(f"{c['name']} (+{c.get('delayMin', 5)}m)")
+
+        cap_score, cap_note = capability_score(a.get("type", ""))
+        travel_score = max(0.0, 1.0 - eta_min / 60.0)
+        score = round(cap_weight * cap_score + (1.0 - cap_weight) * travel_score, 4) if avail else 0.0
+        unavail_reason = (
+            None
+            if avail
+            else (
+                f"Unit {a['code']} is Out of Service"
+                if state_val == "OUT_OF_SERVICE"
+                else f"Unit {a['code']} is {state_val} on assignment #{a.get('assignmentId')}"
+            )
+        )
+        recs.append(
+            {
+                "code": a["code"],
+                "type": a.get("type", ""),
+                "driver": a.get("driver", ""),
+                "baseArea": a.get("baseArea", ""),
+                "state": state_val,
+                "available": avail,
+                "distKm": round(dist_km, 1),
+                "etaMin": max(1, int(eta_min)),
+                "capabilityScore": cap_score,
+                "capabilityNote": cap_note,
+                "score": score,
+                "factors": factors,
+                "unavailableReason": unavail_reason,
+            }
+        )
+
+    recs.sort(key=lambda r: (not r["available"], -r["score"], r["etaMin"], r["distKm"], r["code"]))
+    avail_recs = [r for r in recs if r["available"]]
+    if not avail_recs:
+        return {
+            "bestCode": None,
+            "noAmbulanceAvailable": True,
+            "recs": recs,
+            "explanation": "NO_AMBULANCE_AVAILABLE: All ambulance units are currently assigned or Out of Service. Dispatcher escalation required.",
+        }
+    best = avail_recs[0]
+    return {
+        "bestCode": best["code"],
+        "noAmbulanceAvailable": False,
+        "recs": recs,
+        "explanation": (
+            f"Recommended {best['code']} ({best['type']}): {best['distKm']} km away (~{best['etaMin']} min to pickup), "
+            f"{best['capabilityNote']} for {severity} {er_type} (score {best['score']:.3f})."
+        ),
+    }
 
 
 def match_hospitals(
@@ -948,53 +1213,112 @@ def _amb_status_display(canon_state: str) -> str:
 
 
 class AppStateStore:
-    """Thread-safe SQLite-backed application state with BEGIN IMMEDIATE transactions."""
+    """Thread-safe persistent application state backed by SQLite (dev) or PostgreSQL (prod)."""
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, database_url: str | None = None) -> None:
         self.db_path = db_path
+        eff_url = database_url if database_url is not None else (os.environ.get("DATABASE_URL") if db_path == DB_PATH else None)
+        is_pg = bool(eff_url and eff_url.strip().startswith(("postgres://", "postgresql://")))
+        if ENV == "production" and not is_pg and not os.environ.get("SQLITE_DB_PATH", "").strip() and not ALLOW_EPHEMERAL_SQLITE:
+            raise RuntimeError(
+                "ENV=production refuses to silently use ephemeral container SQLite storage. "
+                "Set DATABASE_URL (PostgreSQL), mount a persistent disk and set SQLITE_DB_PATH, "
+                "or set ALLOW_EPHEMERAL_SQLITE=true for temporary demos."
+            )
+        self.db: BaseDbAdapter = create_db_adapter(db_path, eff_url, ROOT_DIR / "migrations")
+        self.db_engine = self.db.engine_name
         self.lock = threading.RLock()
         self.subscribers: list[dict[str, Any]] = []
         self.state: dict[str, Any] = {}
         self.session_secret = b""
+        self.revoked_jtis: dict[str, int] = {}
         self._init_db()
         self._load_or_init_secret()
+        self._seed_bootstrap_admin()
         self._load_or_seed()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=10.0, isolation_level=None)
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
+    def _init_db(self) -> None:
+        self.db.init_schema()
 
     def _load_or_init_secret(self) -> None:
-        conn = self._connect()
-        try:
-            conn.execute("CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, val TEXT NOT NULL)")
-            row = conn.execute("SELECT val FROM app_meta WHERE key = 'session_secret'").fetchone()
-            if row and row[0]:
-                self.session_secret = row[0].encode("utf-8")
-            else:
-                secret = secrets.token_hex(32)
-                conn.execute("INSERT OR REPLACE INTO app_meta (key, val) VALUES ('session_secret', ?)", (secret,))
-                conn.commit()
-                self.session_secret = secret.encode("utf-8")
-        finally:
-            conn.close()
+        env_secret = (os.environ.get("SESSION_SECRET") or os.environ.get("AAROGYAMARG_SESSION_SECRET") or "").strip()
+        if env_secret:
+            if ENV == "production" and (
+                len(env_secret) < 16 or env_secret == "replace-with-at-least-32-bytes-of-random-hex-secret"
+            ):
+                raise RuntimeError("SESSION_SECRET must be a strong secret (>=16 chars) in ENV=production.")
+            self.session_secret = env_secret.encode("utf-8")
+            return
+        if ENV == "production":
+            raise RuntimeError("SESSION_SECRET environment variable is required when ENV=production.")
+
+        existing = self.db.get_meta("session_secret")
+        if existing:
+            self.session_secret = existing.encode("utf-8")
+        else:
+            secret = secrets.token_hex(32)
+            self.db.set_meta("session_secret", secret)
+            self.session_secret = secret.encode("utf-8")
+
+    def _seed_bootstrap_admin(self) -> None:
+        email = os.environ.get("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+        pwd = os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
+        if email and pwd:
+            self.db.upsert_user(
+                email=email,
+                role="sysadmin",
+                full_name=os.environ.get("BOOTSTRAP_ADMIN_NAME", "Bootstrap System Admin").strip() or "Bootstrap System Admin",
+                hospital_id=None,
+                password_hash=hash_password(pwd),
+                is_active=True,
+                now_iso=utc_now_iso(),
+            )
 
     def issue_session_token(
-        self, role: str, name: str, email: str, hospital_id: int | None = None, ttl_sec: int = 86400
+        self,
+        role: str,
+        name: str,
+        email: str,
+        hospital_id: int | None = None,
+        ttl_sec: int = SESSION_TTL_SEC,
+        is_demo: bool = True,
+        user_id: int | None = None,
     ) -> str:
+        now_i = int(time.time())
         payload = {
+            "sub": user_id,
             "role": role,
             "name": name,
             "email": email,
             "hospitalId": hospital_id,
-            "exp": int(time.time()) + ttl_sec,
-            "jti": secrets.token_hex(8),
+            "isDemo": is_demo,
+            "iat": now_i,
+            "exp": now_i + ttl_sec,
+            "jti": secrets.token_hex(12),
         }
         raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
         sig = hmac.new(self.session_secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
         return f"{b64}.{sig}"
+
+    def revoke_session_token(self, token: str | None) -> None:
+        if not token or "." not in token:
+            return
+        try:
+            b64, sig = token.split(".", 1)
+            expected = hmac.new(self.session_secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(sig, expected):
+                return
+            pad = "=" * (-len(b64) % 4)
+            payload = json.loads(base64.urlsafe_b64decode(b64 + pad).decode("utf-8"))
+            jti = str(payload.get("jti") or "")
+            exp = int(payload.get("exp") or 0)
+            if jti:
+                with self.lock:
+                    self.revoked_jtis[jti] = exp
+                self.db.revoke_token(jti, exp, utc_now_iso())
+        except Exception:
+            return
 
     def verify_session_token(self, token: str | None) -> dict[str, Any] | None:
         if not token or "." not in token:
@@ -1006,103 +1330,58 @@ class AppStateStore:
                 return None
             pad = "=" * (-len(b64) % 4)
             payload = json.loads(base64.urlsafe_b64decode(b64 + pad).decode("utf-8"))
-            if int(payload.get("exp", 0)) < int(time.time()):
+            now_i = int(time.time())
+            if int(payload.get("exp", 0)) <= now_i:
                 return None
             if payload.get("role") not in DEMO_ACCOUNTS:
                 return None
+            jti = str(payload.get("jti") or "")
+            if jti:
+                with self.lock:
+                    if jti in self.revoked_jtis:
+                        return None
+                if self.db.is_token_revoked(jti, now_i):
+                    with self.lock:
+                        self.revoked_jtis[jti] = int(payload.get("exp", 0))
+                    return None
             return payload
         except Exception:
             return None
 
-    def _init_db(self) -> None:
-        conn = self._connect()
-        try:
-            conn.execute("PRAGMA journal_mode = WAL")
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS app_state (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    payload TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS hospitals_tbl (
-                    id INTEGER PRIMARY KEY,
-                    hospital_code TEXT UNIQUE NOT NULL,
-                    icu_total INTEGER NOT NULL CHECK (icu_total >= 0),
-                    icu_occupied INTEGER NOT NULL CHECK (icu_occupied >= 0),
-                    icu_reserved INTEGER NOT NULL CHECK (icu_reserved >= 0),
-                    icu_free INTEGER NOT NULL CHECK (icu_free >= 0),
-                    er_total INTEGER NOT NULL CHECK (er_total >= 0),
-                    er_occupied INTEGER NOT NULL CHECK (er_occupied >= 0),
-                    er_reserved INTEGER NOT NULL CHECK (er_reserved >= 0),
-                    er_free INTEGER NOT NULL CHECK (er_free >= 0),
-                    vent_total INTEGER NOT NULL CHECK (vent_total >= 0),
-                    vent_occupied INTEGER NOT NULL CHECK (vent_occupied >= 0),
-                    vent_reserved INTEGER NOT NULL CHECK (vent_reserved >= 0),
-                    vent_free INTEGER NOT NULL CHECK (vent_free >= 0),
-                    blood_units INTEGER NOT NULL CHECK (blood_units >= 0),
-                    readiness_status TEXT NOT NULL,
-                    last_updated_at TEXT NOT NULL,
-                    updated_by TEXT NOT NULL,
-                    data_source TEXT NOT NULL,
-                    CHECK (icu_occupied + icu_reserved <= icu_total),
-                    CHECK (er_occupied + er_reserved <= er_total),
-                    CHECK (vent_occupied + vent_reserved <= vent_total)
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS ambulances_tbl (
-                    code TEXT PRIMARY KEY,
-                    state TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    assignment_id INTEGER UNIQUE,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS reservations_tbl (
-                    id INTEGER PRIMARY KEY,
-                    emergency_id INTEGER NOT NULL,
-                    assignment_id INTEGER NOT NULL,
-                    hospital_id INTEGER NOT NULL,
-                    resources_json TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    expires_at TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_res_active_emg_hosp
-                ON reservations_tbl (emergency_id, hospital_id)
-                WHERE status = 'ACTIVE'
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS audit_logs_tbl (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    time TEXT NOT NULL,
-                    ev_type TEXT NOT NULL,
-                    actor TEXT NOT NULL,
-                    message TEXT NOT NULL,
-                    details_json TEXT NOT NULL
-                )
-                """
-            )
-            conn.commit()
-        finally:
-            conn.close()
+    def authenticate_user_credentials(self, email: str, password: str) -> dict[str, Any]:
+        user = self.db.get_user_by_email(email)
+        if not user or not user.get("isActive") or not verify_password(password, user.get("passwordHash", "")):
+            raise ApiError("Invalid email or password.", status=401, code="INVALID_CREDENTIALS")
+        user_out = copy.deepcopy(user)
+        user_out.pop("passwordHash", None)
+        return user_out
+
+    def upsert_user_account(self, body: dict[str, Any], role: str, actor: str) -> dict[str, Any]:
+        if role != "sysadmin":
+            raise ForbiddenError("Only System Administrator can manage user accounts.", "USER_ADMIN_FORBIDDEN")
+        email = str(body.get("email") or "").strip().lower()
+        if "@" not in email or len(email) > 120:
+            raise BadRequestError("Valid email address is required.", "INVALID_EMAIL")
+        user_role = str(body.get("role") or "").strip().lower()
+        if user_role not in DEMO_ACCOUNTS:
+            raise BadRequestError("Unsupported role.", "INVALID_ROLE")
+        full_name = str(body.get("name") or email.split("@")[0]).strip()[:100]
+        hosp_id: int | None = None
+        if user_role == "hospital":
+            hosp_id = parse_strict_int(body.get("hospitalId"), "hospitalId")
+            if not any(h["id"] == hosp_id for h in self.state.get("hospitals", [])):
+                raise NotFoundError(f"Assigned Hospital #{hosp_id} not found.", "HOSPITAL_NOT_FOUND")
+        password = str(body.get("password") or "")
+        pw_hash = hash_password(password)
+        is_active = bool(body.get("isActive", True))
+        created = self.db.upsert_user(email, user_role, full_name, hosp_id, pw_hash, is_active, utc_now_iso())
+        self._add_event_locked("auth", f"User account {email} ({user_role}) provisioned/updated.", actor=actor)
+        return created
+
+    def list_user_accounts(self, role: str) -> list[dict[str, Any]]:
+        if role != "sysadmin":
+            raise ForbiddenError("Only System Administrator can list user accounts.", "USER_ADMIN_FORBIDDEN")
+        return self.db.list_users()
 
     def _default_state(self) -> dict[str, Any]:
         return {
@@ -1145,10 +1424,16 @@ class AppStateStore:
         cfg.setdefault("reservationTtlSec", DEFAULT_RESERVATION_TTL_SEC)
         loaded.setdefault("reservations", [])
 
+        threshold = int(cfg.get("freshnessThresholdMin", DEFAULT_FRESHNESS_THRESHOLD_MIN))
         for h in loaded.get("hospitals", []):
             h.setdefault("updatedBy", "System Seed")
             h.setdefault("dataSource", "SIMULATED_SEED")
             sync_hospital_capacity_fields(h)
+            eff = compute_stale_min(h)
+            h["staleMin"] = eff
+            vstat = compute_verification_status(h, eff, threshold)
+            h.setdefault("verificationStatus", vstat)
+            h.setdefault("resourceMeta", build_resource_meta(h.get("lastUpdatedAt", utc_now_iso()), h["updatedBy"], h["dataSource"], h["verificationStatus"]))
 
         for amb in loaded.get("ambulances", []):
             if "state" not in amb:
@@ -1163,14 +1448,10 @@ class AppStateStore:
 
     def _load_or_seed(self) -> None:
         with self.lock:
-            conn = self._connect()
-            try:
-                row = conn.execute("SELECT payload FROM app_state WHERE id = 1").fetchone()
-            finally:
-                conn.close()
-            if row:
+            raw_json = self.db.load_state_json()
+            if raw_json:
                 try:
-                    loaded = json.loads(row[0])
+                    loaded = json.loads(raw_json)
                     if isinstance(loaded, dict) and "hospitals" in loaded:
                         self.state = self._migrate_state(loaded)
                         self._persist_locked()
@@ -1181,91 +1462,12 @@ class AppStateStore:
             self._persist_locked()
 
     def _persist_locked(self) -> None:
-        """Persist state + relational mirrors inside one atomic BEGIN IMMEDIATE transaction."""
+        """Persist state + relational mirrors inside one atomic database transaction."""
         now = utc_now_iso()
         for h in self.state.get("hospitals", []):
             sync_hospital_capacity_fields(h)
         payload = json.dumps(self.state)
-
-        conn = self._connect()
-        try:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
-                """
-                INSERT INTO app_state (id, payload, updated_at)
-                VALUES (1, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    payload = excluded.payload,
-                    updated_at = excluded.updated_at
-                """,
-                (payload, now),
-            )
-            for h in self.state["hospitals"]:
-                conn.execute(
-                    """
-                    INSERT INTO hospitals_tbl (
-                        id, hospital_code,
-                        icu_total, icu_occupied, icu_reserved, icu_free,
-                        er_total, er_occupied, er_reserved, er_free,
-                        vent_total, vent_occupied, vent_reserved, vent_free,
-                        blood_units, readiness_status, last_updated_at, updated_by, data_source
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        icu_total=excluded.icu_total, icu_occupied=excluded.icu_occupied,
-                        icu_reserved=excluded.icu_reserved, icu_free=excluded.icu_free,
-                        er_total=excluded.er_total, er_occupied=excluded.er_occupied,
-                        er_reserved=excluded.er_reserved, er_free=excluded.er_free,
-                        vent_total=excluded.vent_total, vent_occupied=excluded.vent_occupied,
-                        vent_reserved=excluded.vent_reserved, vent_free=excluded.vent_free,
-                        blood_units=excluded.blood_units, readiness_status=excluded.readiness_status,
-                        last_updated_at=excluded.last_updated_at, updated_by=excluded.updated_by,
-                        data_source=excluded.data_source
-                    """,
-                    (
-                        h["id"], h["hospitalCode"],
-                        h["icuTotal"], h["icuOccupied"], h["icuReserved"], h["icuFree"],
-                        h["erBedsTotal"], h["erBedsOccupied"], h["erBedsReserved"], h["erBedsFree"],
-                        h["ventTotal"], h["ventOccupied"], h["ventReserved"], h["ventFree"],
-                        h["bloodUnits"], h["readinessStatus"],
-                        h.get("lastUpdatedAt", now), h.get("updatedBy", "System"), h.get("dataSource", "SIMULATED_SEED"),
-                    ),
-                )
-            conn.execute("UPDATE ambulances_tbl SET assignment_id = NULL")
-            for a in self.state["ambulances"]:
-                conn.execute(
-                    """
-                    INSERT INTO ambulances_tbl (code, state, status, assignment_id, updated_at)
-                    VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT(code) DO UPDATE SET
-                        state=excluded.state, status=excluded.status,
-                        assignment_id=excluded.assignment_id, updated_at=excluded.updated_at
-                    """,
-                    (a["code"], a["state"], a["status"], a.get("assignmentId"), now),
-                )
-            conn.execute("DELETE FROM reservations_tbl")
-            for res in self.state.get("reservations", []):
-                conn.execute(
-                    """
-                    INSERT INTO reservations_tbl (
-                        id, emergency_id, assignment_id, hospital_id, resources_json,
-                        status, expires_at, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        res["id"], res["emergencyId"], res["assignmentId"], res["hospitalId"],
-                        json.dumps(res.get("counts", {})), res["status"],
-                        res["expiresAt"], res["createdAt"], res.get("updatedAt", now),
-                    ),
-                )
-            conn.execute("COMMIT")
-        except Exception:
-            try:
-                conn.execute("ROLLBACK")
-            except Exception:
-                pass
-            raise
-        finally:
-            conn.close()
+        self.db.persist_snapshot(self.state, payload, now)
 
     def _add_event_locked(
         self,
@@ -1289,15 +1491,7 @@ class AppStateStore:
         if len(events) > 80:
             self.state["events"] = events[-80:]
         try:
-            conn = self._connect()
-            try:
-                conn.execute(
-                    "INSERT INTO audit_logs_tbl (time, ev_type, actor, message, details_json) VALUES (?, ?, ?, ?, ?)",
-                    (now, ev_type, actor, message, json.dumps(details or {})),
-                )
-                conn.commit()
-            finally:
-                conn.close()
+            self.db.insert_audit_log(now, ev_type, actor, message, details or {})
         except Exception:
             pass
 
@@ -1311,6 +1505,14 @@ class AppStateStore:
                 changed = True
             if eff > threshold and h.get("readinessStatus") != "Unavailable" and h.get("readinessStatus") != "Unverified":
                 h["readinessStatus"] = "Unverified"
+                changed = True
+            new_vstat = compute_verification_status(h, eff, threshold)
+            if h.get("verificationStatus") != new_vstat:
+                h["verificationStatus"] = new_vstat
+                if isinstance(h.get("resourceMeta"), dict):
+                    for rm in h["resourceMeta"].values():
+                        if isinstance(rm, dict) and eff > threshold:
+                            rm["verificationStatus"] = new_vstat
                 changed = True
         return changed
 
@@ -1440,25 +1642,7 @@ class AppStateStore:
             return self._filter_state_for_role(self.snapshot_locked(), role, hospital_id)
 
     def get_audit_logs(self, limit: int = 100) -> list[dict[str, Any]]:
-        conn = self._connect()
-        try:
-            rows = conn.execute(
-                "SELECT id, time, ev_type, actor, message, details_json FROM audit_logs_tbl ORDER BY id DESC LIMIT ?",
-                (max(1, min(limit, 500)),),
-            ).fetchall()
-        finally:
-            conn.close()
-        return [
-            {
-                "id": r[0],
-                "time": r[1],
-                "type": r[2],
-                "actor": r[3],
-                "message": r[4],
-                "details": json.loads(r[5] or "{}"),
-            }
-            for r in rows
-        ]
+        return self.db.fetch_audit_logs(max(1, min(limit, 500)))
 
     def reset(self, actor: str = "System") -> dict[str, Any]:
         with self.lock:
@@ -1486,7 +1670,7 @@ class AppStateStore:
             if body.get("trafficLevel") in {"auto", "light", "moderate", "heavy"}:
                 rc["trafficLevel"] = body["trafficLevel"]
             threshold = int(self.state["config"].get("freshnessThresholdMin", DEFAULT_FRESHNESS_THRESHOLD_MIN))
-            return match_hospitals(
+            res = match_hospitals(
                 self.state["hospitals"],
                 self.state["weights"],
                 lat,
@@ -1497,6 +1681,16 @@ class AppStateStore:
                 set(body.get("excludedIds", [])),
                 freshness_threshold_min=threshold,
             )
+            res["ambulanceRecommendation"] = recommend_ambulances(
+                self.state["ambulances"],
+                lat,
+                lng,
+                str(body.get("type") or "Major trauma"),
+                str(body.get("severity") or "Critical"),
+                rc,
+                body.get("floodMode"),
+            )
+            return res
 
     def create_emergency(self, body: dict[str, Any], role: str = "dispatcher", actor: str = "Dispatcher") -> dict[str, Any]:
         if role not in {"dispatcher", "ambulance", "sysadmin"}:
@@ -1548,15 +1742,28 @@ class AppStateStore:
         with self.lock:
             self._expire_reservations_locked()
             self._refresh_hospital_freshness_locked()
-            amb_code = str(body.get("ambulance") or "AMB-01")
-            if not any(a["code"] == amb_code for a in self.state["ambulances"]):
-                raise NotFoundError(f"Ambulance unit {amb_code} not found.", "AMBULANCE_NOT_FOUND")
+            flood_override = body.get("floodMode")
+            amb_rec = recommend_ambulances(
+                self.state["ambulances"],
+                lat,
+                lng,
+                er_type,
+                severity,
+                self.state["roadConditions"],
+                flood_override,
+            )
+            raw_amb = str(body.get("ambulance") or "").strip()
+            if not raw_amb or raw_amb.upper() == "AUTO":
+                amb_code = amb_rec["bestCode"] or (self.state["ambulances"][0]["code"] if self.state["ambulances"] else "AMB-01")
+            else:
+                amb_code = raw_amb
+                if not any(a["code"] == amb_code for a in self.state["ambulances"]):
+                    raise NotFoundError(f"Ambulance unit {amb_code} not found.", "AMBULANCE_NOT_FOUND")
 
             emergencies = self.state["emergencies"]
             er_id = (emergencies[-1]["id"] + 1) if emergencies else 1
             public_id = f"EMG-{1041 + er_id}"
             patient_id = str(body.get("patientId") or f"PAT-{2040 + er_id}")[:40]
-            flood_override = body.get("floodMode")
             threshold = int(self.state["config"].get("freshnessThresholdMin", DEFAULT_FRESHNESS_THRESHOLD_MIN))
 
             matching = match_hospitals(
@@ -1569,6 +1776,7 @@ class AppStateStore:
                 flood_override,
                 freshness_threshold_min=threshold,
             )
+            matching["ambulanceRecommendation"] = amb_rec
 
             er = {
                 "id": er_id,
@@ -2283,11 +2491,13 @@ class AppStateStore:
                     "INVALID_STATE_TRANSITION",
                     {"currentState": current_state, "allowed": sorted(allowed)},
                 )
-            if target_state == "OUT_OF_SERVICE" and amb.get("assignmentId") is not None:
-                raise ConflictError(
-                    f"Cannot take {code} OUT_OF_SERVICE while assigned to active assignment #{amb['assignmentId']}. Reassign or cancel first.",
-                    "AMBULANCE_BUSY",
-                )
+            if target_state in {"AVAILABLE", "OUT_OF_SERVICE", "COMPLETED"} and amb.get("assignmentId") is not None:
+                linked = next((a for a in self.state["assignments"] if a["id"] == amb.get("assignmentId")), None)
+                if linked and linked["status"] in {"Pre-alerted", "Accepted"}:
+                    raise ConflictError(
+                        f"Cannot transition {code} to {target_state} while assigned to active assignment #{amb['assignmentId']}. Complete handover or cancel first.",
+                        "AMBULANCE_BUSY",
+                    )
             amb["state"] = target_state
             amb["status"] = _amb_status_display(target_state)
             if target_state in {"AVAILABLE", "COMPLETED", "OUT_OF_SERVICE"}:
@@ -2394,6 +2604,28 @@ class AppStateStore:
                 h["readinessStatus"] = rs
             else:
                 h["readinessStatus"] = derive_readiness_status(h, threshold)
+
+            vstat = compute_verification_status(h, h["staleMin"], threshold)
+            h["verificationStatus"] = vstat
+            changed_res_keys: set[str] = set()
+            if "icuFree" in patch:
+                changed_res_keys.add("icu_bed")
+            if "erBedsFree" in patch:
+                changed_res_keys.add("er_bed")
+            if "ventFree" in patch:
+                changed_res_keys.add("ventilator")
+            if "bloodUnits" in patch:
+                changed_res_keys.add("blood_bank")
+            if "specialists" in patch:
+                changed_res_keys.add("specialists")
+            h["resourceMeta"] = build_resource_meta(
+                h["lastUpdatedAt"],
+                h["updatedBy"],
+                h["dataSource"],
+                vstat,
+                existing=h.get("resourceMeta"),
+                only_keys=changed_res_keys if changed_res_keys else None,
+            )
 
             # Commit validated hospital snapshot back into store
             idx = next(i for i, x in enumerate(self.state["hospitals"]) if x["id"] == hosp_id)
@@ -2598,12 +2830,89 @@ class ArogyaHandler(BaseHTTPRequestHandler):
             raise ApiError("Authentication required. Please sign in at /login.", status=401, code="UNAUTHORIZED")
         return session
 
+    def _client_ip(self) -> str:
+        xff = (self.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+        return xff or str(self.client_address[0])
+
+    def _is_secure_request(self) -> bool:
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return ENV == "production" or proto == "https"
+
+    def _cors_origin(self) -> str | None:
+        origin = (self.headers.get("Origin") or "").strip().rstrip("/")
+        if not origin:
+            return None
+        if "*" in CORS_ALLOWED_ORIGINS or origin in CORS_ALLOWED_ORIGINS:
+            return origin
+        return None
+
+    def _send_cors_headers(self) -> None:
+        origin = self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Credentials", "true")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+            self.send_header("Vary", "Origin")
+
+    def _session_cookie_header(self, token: str, max_age: int) -> str:
+        secure = self._is_secure_request()
+        cross_origin = bool(self._cors_origin())
+        samesite = "None" if (cross_origin and secure) else "Lax"
+        parts = [
+            f"am_session={token}",
+            "HttpOnly",
+            f"SameSite={samesite}",
+            "Path=/",
+            f"Max-Age={max_age}",
+        ]
+        if secure:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._send_cors_headers()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_HEAD(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        if path in ("/health", "/api/health"):
+            raw = json.dumps(
+                {"ok": True, "service": "AarogyaMarg", "schemaVersion": SCHEMA_VERSION, "dbEngine": STORE.db_engine, "time": utc_now_iso()}
+            ).encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self._send_cors_headers()
+            self.end_headers()
+            return
+        if path == "/config.js":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.end_headers()
+            return
+        rel = "/login.html" if path == "/login" else ("/index.html" if path in ("", "/") else path)
+        clean = urllib.parse.unquote(rel.lstrip("/"))
+        if "/" in clean or "\\" in clean or clean not in ALLOWED_STATIC_FILES or not (ROOT_DIR / clean).is_file():
+            self.send_response(HTTPStatus.NOT_FOUND)
+            self.end_headers()
+            return
+        size = (ROOT_DIR / clean).stat().st_size
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+
     def _send_json(self, data: Any, status: int = 200, extra_headers: list[tuple[str, str]] | None = None) -> None:
         raw = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        self._send_cors_headers()
         if extra_headers:
             for k, v in extra_headers:
                 self.send_header(k, v)
@@ -2694,6 +3003,8 @@ class ArogyaHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self._send_cors_headers()
         self.end_headers()
 
         role = session["role"]
@@ -2720,12 +3031,37 @@ class ArogyaHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         try:
-            if path == "/api/health":
-                self._send_json({"ok": True, "service": "AarogyaMarg", "schemaVersion": SCHEMA_VERSION, "time": utc_now_iso()})
+            if path in ("/health", "/api/health"):
+                self._send_json(
+                    {
+                        "ok": True,
+                        "service": "AarogyaMarg",
+                        "schemaVersion": SCHEMA_VERSION,
+                        "dbEngine": STORE.db_engine,
+                        "time": utc_now_iso(),
+                    }
+                )
+                return
+            if path == "/config.js":
+                cfg_raw = (
+                    "window.__AAROGYAMARG_CONFIG__ = "
+                    + json.dumps({"apiBase": "", "osrmBase": OSRM_BASE_URL, "allowDemoLogin": ALLOW_DEMO_LOGIN})
+                    + ";\n"
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/javascript; charset=utf-8")
+                self.send_header("Content-Length", str(len(cfg_raw)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(cfg_raw)
                 return
             if path == "/api/session":
                 session = self._authenticate()
                 self._send_json({"authenticated": True, "user": session})
+                return
+            if path == "/api/users":
+                session = self._authenticate()
+                self._send_json({"users": STORE.list_user_accounts(session["role"])})
                 return
             if path == "/api/state":
                 session = self._authenticate()
@@ -2773,27 +3109,81 @@ class ArogyaHandler(BaseHTTPRequestHandler):
         try:
             body = self._read_json()
             if path == "/api/login":
-                role = str(body.get("role") or "").strip().lower()
-                if role not in DEMO_ACCOUNTS:
+                client_ip = self._client_ip()
+                email_in = str(body.get("email") or "").strip().lower()
+                password_in = str(body.get("password") or "")
+                role_in = str(body.get("role") or "").strip().lower()
+                rate_key = f"{client_ip}:{email_in or role_in or 'anon'}"
+                LOGIN_RATE_LIMITER.check(rate_key)
+
+                # Path A: Unique per-user email + password account authentication
+                if "email" in body or "password" in body:
+                    if not email_in or not password_in:
+                        LOGIN_RATE_LIMITER.record_failure(rate_key)
+                        raise BadRequestError("Email and password are required.", "MISSING_CREDENTIALS")
+                    try:
+                        user_rec = STORE.authenticate_user_credentials(email_in, password_in)
+                    except ApiError as auth_err:
+                        if auth_err.status == 401:
+                            LOGIN_RATE_LIMITER.record_failure(rate_key)
+                        raise
+                    LOGIN_RATE_LIMITER.reset(rate_key)
+                    acct_meta = DEMO_ACCOUNTS[user_rec["role"]]
+                    token = STORE.issue_session_token(
+                        user_rec["role"],
+                        user_rec["name"],
+                        user_rec["email"],
+                        user_rec.get("hospitalId"),
+                        is_demo=False,
+                        user_id=user_rec["id"],
+                    )
+                    cookie_val = self._session_cookie_header(token, SESSION_TTL_SEC)
+                    user_obj = {
+                        "id": user_rec["id"],
+                        "role": user_rec["role"],
+                        "label": acct_meta["label"],
+                        "name": user_rec["name"],
+                        "email": user_rec["email"],
+                        "hospitalId": user_rec.get("hospitalId"),
+                        "defaultView": acct_meta["defaultView"],
+                        "isDemo": False,
+                    }
+                    self._send_json(
+                        {"ok": True, "token": token, "user": user_obj},
+                        extra_headers=[("Set-Cookie", cookie_val)],
+                    )
+                    return
+
+                # Path B: Controlled hackathon/staging demo role login
+                if not ALLOW_DEMO_LOGIN:
+                    raise ForbiddenError(
+                        "Demo role login is disabled in this environment. Sign in with user email and password.",
+                        "DEMO_LOGIN_DISABLED",
+                    )
+                if role_in not in DEMO_ACCOUNTS:
+                    LOGIN_RATE_LIMITER.record_failure(rate_key)
                     raise BadRequestError("Unsupported demo role.", "INVALID_ROLE")
-                acct = DEMO_ACCOUNTS[role]
-                pin = str(body.get("pass") if "pass" in body else (body.get("demoPin") or acct["pin"]))
-                if pin != acct["pin"]:
+                acct = DEMO_ACCOUNTS[role_in]
+                pin = str(body.get("pass") or body.get("demoPin") or "")
+                if not pin or not hmac.compare_digest(pin, str(DEMO_ACCESS_PIN)):
+                    LOGIN_RATE_LIMITER.record_failure(rate_key)
                     raise ApiError("Invalid demo pin.", status=401, code="INVALID_CREDENTIALS")
                 hosp_id: int | None = None
-                if role == "hospital":
+                if role_in == "hospital":
                     hosp_id = parse_strict_int(body.get("hospitalId") or 2, "hospitalId")
                     if not any(h["id"] == hosp_id for h in STORE.state.get("hospitals", [])):
                         raise NotFoundError(f"Assigned Hospital #{hosp_id} not found.", "HOSPITAL_NOT_FOUND")
-                token = STORE.issue_session_token(role, acct["name"], acct["email"], hosp_id)
-                cookie_val = f"am_session={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400"
+                LOGIN_RATE_LIMITER.reset(rate_key)
+                token = STORE.issue_session_token(role_in, acct["name"], acct["email"], hosp_id, is_demo=True)
+                cookie_val = self._session_cookie_header(token, SESSION_TTL_SEC)
                 user_obj = {
-                    "role": role,
+                    "role": role_in,
                     "label": acct["label"],
                     "name": acct["name"],
                     "email": acct["email"],
                     "hospitalId": hosp_id,
                     "defaultView": acct["defaultView"],
+                    "isDemo": True,
                 }
                 self._send_json(
                     {"ok": True, "token": token, "user": user_obj},
@@ -2802,9 +3192,12 @@ class ArogyaHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/logout":
+                tok = self._extract_token()
+                STORE.revoke_session_token(tok)
+                expired_cookie = self._session_cookie_header("", 0)
                 self._send_json(
                     {"ok": True},
-                    extra_headers=[("Set-Cookie", "am_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")],
+                    extra_headers=[("Set-Cookie", expired_cookie)],
                 )
                 return
 
@@ -2819,6 +3212,10 @@ class ArogyaHandler(BaseHTTPRequestHandler):
             actor = f"{session['name']} ({role})"
             hosp_scope = session.get("hospitalId")
 
+            if path == "/api/users":
+                created = STORE.upsert_user_account(body, role=role, actor=actor)
+                self._send_json({"ok": True, "user": created}, status=201)
+                return
             if path == "/api/emergencies":
                 self._send_json(STORE.create_emergency(body, role=role, actor=actor), status=201)
                 return
@@ -2927,7 +3324,7 @@ def main() -> None:
     sim_thread = threading.Thread(target=sim_loop, daemon=True)
     sim_thread.start()
 
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), ArogyaHandler)
+    server = ThreadingHTTPServer((HOST, PORT), ArogyaHandler)
 
     def shutdown_handler(signum: int, frame: Any) -> None:
         stop_event.set()
@@ -2936,7 +3333,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, shutdown_handler)
     signal.signal(signal.SIGTERM, shutdown_handler)
 
-    print(f"AarogyaMarg server running at http://127.0.0.1:{PORT}/")
+    print(f"AarogyaMarg server running at http://{HOST}:{PORT}/ (env={ENV}, db={STORE.db_engine})")
     try:
         server.serve_forever()
     finally:
